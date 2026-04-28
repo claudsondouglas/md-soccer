@@ -1,0 +1,212 @@
+import { Link, useOutletContext } from "react-router";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db, type Player, type PlayerPosition } from "~/lib/db";
+import { findLeague } from "~/lib/leagues";
+import { PlayerAvatar } from "~/components/player-avatar";
+import type { CarreiraOutletContext } from "./carreira.layout";
+import type { Route } from "./+types/carreira.$saveId.elenco.jogadores";
+
+export function meta({}: Route.MetaArgs) {
+  return [{ title: "Jogadores · Soccer" }];
+}
+
+const POSITION_ORDER: PlayerPosition[] = ["GK", "DF", "MF", "FW"];
+const POSITION_LABEL: Record<PlayerPosition, string> = {
+  GK: "Goleiros",
+  DF: "Defensores",
+  MF: "Meio-campistas",
+  FW: "Atacantes",
+};
+
+export default function SquadPlayersPage() {
+  const { saveId, team } = useOutletContext<CarreiraOutletContext>();
+
+  const players = useLiveQuery(
+    async () =>
+      db.players
+        .where("[saveId+clubId]")
+        .equals([saveId, team.clubId])
+        .toArray(),
+    [saveId, team.clubId],
+    [] as Player[],
+  );
+
+  const grouped = groupByPosition(players);
+  const sortedPlayers = POSITION_ORDER.flatMap((pos) =>
+    [...(grouped.get(pos) ?? [])].sort((a, b) => b.overall - a.overall),
+  );
+  const league = findLeague(team.leagueId);
+
+  return (
+    <>
+      <Link
+        to={`/carreira/${saveId}/elenco`}
+        className="text-sm text-white/60 hover:text-white transition w-fit"
+      >
+        ← Elenco
+      </Link>
+      <header>
+        <h1 className="text-2xl font-extrabold italic tracking-tight uppercase">
+          Jogadores
+        </h1>
+        <p className="text-sm text-white/60 mt-1">
+          {players.length} jogadores
+          {league && ` · ${league.name}`}
+        </p>
+      </header>
+
+      <section className="rounded-xl bg-[#3d1d4a]/80 border border-white/5 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-black/20 text-[10px] uppercase tracking-wider text-white/60">
+              <tr>
+                <th className="text-left px-3 py-3 font-bold w-12">Pos</th>
+                <th className="text-left px-3 py-3 font-bold">Jogador</th>
+                <th className="text-right px-2 py-3 font-bold w-10">Idade</th>
+                <th className="text-right px-2 py-3 font-bold w-12">OVR</th>
+                <th className="text-right px-2 py-3 font-bold w-10">RIT</th>
+                <th className="text-right px-2 py-3 font-bold w-10">FIN</th>
+                <th className="text-right px-2 py-3 font-bold w-10">PAS</th>
+                <th className="text-right px-2 py-3 font-bold w-10">CON</th>
+                <th className="text-right px-2 py-3 font-bold w-10">DEF</th>
+                <th className="text-right px-2 py-3 font-bold w-10">FIS</th>
+                <th className="text-right px-3 py-3 font-bold w-10">GL</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedPlayers.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={11}
+                    className="px-3 py-8 text-center text-sm text-white/40"
+                  >
+                    Sem jogadores cadastrados.
+                  </td>
+                </tr>
+              ) : (
+                renderGrouped(sortedPlayers)
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function renderGrouped(players: Player[]) {
+  const rows: React.ReactNode[] = [];
+  let currentPos: PlayerPosition | null = null;
+  for (const p of players) {
+    if (p.position !== currentPos) {
+      currentPos = p.position;
+      rows.push(
+        <tr key={`group-${p.position}`} className="bg-black/30">
+          <td
+            colSpan={11}
+            className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50"
+          >
+            {POSITION_LABEL[p.position]}
+          </td>
+        </tr>,
+      );
+    }
+    rows.push(<PlayerRow key={p.id} player={p} />);
+  }
+  return rows;
+}
+
+function PlayerRow({ player }: { player: Player }) {
+  return (
+    <tr className="border-t border-white/5 hover:bg-white/5 transition">
+      <td className="px-3 py-2.5">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+          {player.position}
+        </span>
+      </td>
+      <td className="px-3 py-2.5 font-medium truncate">
+        <div className="flex items-center gap-2">
+          <PlayerAvatar seed={player.id} size={28} />
+          <span className="truncate">{player.name}</span>
+          {player.nationality && (
+            <span
+              className="text-[9px] uppercase tracking-wider font-bold text-white/60 bg-white/10 border border-white/15 px-1.5 py-0.5 rounded shrink-0"
+              title={player.nationality}
+            >
+              {player.nationality}
+            </span>
+          )}
+        </div>
+      </td>
+      <td className="text-right px-2 py-2.5 tabular-nums text-white/70">
+        {player.age}
+      </td>
+      <td className="text-right px-2 py-2.5">
+        <div className="flex items-center justify-end gap-1.5">
+          <OverallChip overall={player.overall} />
+          {player.potential != null && player.potential > player.overall && (
+            <span
+              className="text-[9px] uppercase tracking-wider font-bold text-emerald-300 tabular-nums"
+              title={`Potencial ${player.potential}`}
+            >
+              ↑{player.potential}
+            </span>
+          )}
+        </div>
+      </td>
+      <StatCell value={player.rit} />
+      <StatCell value={player.fin} />
+      <StatCell value={player.pas} />
+      <StatCell value={player.con} />
+      <StatCell value={player.def} />
+      <StatCell value={player.fis} />
+      <StatCell value={player.gl} last />
+    </tr>
+  );
+}
+
+function StatCell({ value, last }: { value: number; last?: boolean }) {
+  const color =
+    value >= 85
+      ? "text-emerald-400"
+      : value >= 70
+        ? "text-white"
+        : value >= 55
+          ? "text-white/70"
+          : "text-white/40";
+  return (
+    <td
+      className={`text-right ${last ? "px-3" : "px-2"} py-2.5 tabular-nums ${color}`}
+    >
+      {value}
+    </td>
+  );
+}
+
+function OverallChip({ overall }: { overall: number }) {
+  const cls =
+    overall >= 85
+      ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+      : overall >= 75
+        ? "bg-pink-500/20 text-pink-300 border-pink-500/40"
+        : overall >= 65
+          ? "bg-white/10 text-white border-white/20"
+          : "bg-white/5 text-white/60 border-white/10";
+  return (
+    <span
+      className={`inline-block tabular-nums font-bold text-xs px-2 py-0.5 rounded border ${cls}`}
+    >
+      {overall}
+    </span>
+  );
+}
+
+function groupByPosition(players: Player[]) {
+  const map = new Map<PlayerPosition, Player[]>();
+  for (const p of players) {
+    const list = map.get(p.position) ?? [];
+    list.push(p);
+    map.set(p.position, list);
+  }
+  return map;
+}
