@@ -21,6 +21,10 @@ export default [
       "routes/carreira.$saveId.elenco.jogadores.tsx",
     ),
     route(
+      "carreira/:saveId/jogador/:playerId",
+      "routes/carreira.$saveId.jogador.$playerId.tsx",
+    ),
+    route(
       "carreira/:saveId/transferencias",
       "routes/carreira.$saveId.transferencias.tsx",
     ),
@@ -51,6 +55,10 @@ export default [
     route(
       "carreira/:saveId/escritorio/patrocinios",
       "routes/carreira.$saveId.escritorio.patrocinios.tsx",
+    ),
+    route(
+      "carreira/:saveId/escritorio/estadio",
+      "routes/carreira.$saveId.escritorio.estadio.tsx",
     ),
     route(
       "carreira/:saveId/temporada",

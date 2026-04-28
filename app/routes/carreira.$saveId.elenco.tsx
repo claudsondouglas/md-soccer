@@ -57,7 +57,7 @@ export default function SquadHub() {
           </div>
           <div className="px-4 pb-4">
             <div className="text-3xl font-extrabold tabular-nums">
-              {club?.formation ?? "—"}
+              {team.formation ?? club?.formation ?? "—"}
             </div>
             <div className="text-xs text-white/60 mt-0.5">esquema tático</div>
           </div>

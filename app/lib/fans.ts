@@ -75,14 +75,17 @@ export function supportLevel(fans: ClubFans, form: number): number {
 }
 
 /**
- * Computes attendance for a match given home/away fans + capacity + recent
- * form for the home team. The stadium splits 90% home / 10% away allocation.
+ * Computes attendance for a match. The stadium splits 90% home / 10% away.
+ * Home fill ratio combina apoio, forma e preço do ingresso, com um teto duro
+ * em ~95% (jogos lotados são exceção, não regra) e ruído por partida.
  */
 export function computeAttendance(input: {
   homeFans: ClubFans | null;
   awayFans: ClubFans | null;
   capacity: number;
   homeForm: number;
+  /** Preço do ingresso (R$, 0–500). Quando ausente, usa 100. */
+  ticketPrice?: number;
 }): {
   attendance: number;
   homeFans: number;
@@ -93,10 +96,17 @@ export function computeAttendance(input: {
   const homeAlloc = Math.round(input.capacity * 0.9);
   const awayAlloc = input.capacity - homeAlloc;
 
-  const homeWilling = input.homeFans
-    ? willingHomeAttendance(input.homeFans, input.homeForm)
+  const support = input.homeFans
+    ? supportLevel(input.homeFans, input.homeForm)
     : 0;
-  // Away fans travel: just a small fraction of bandwagon + a touch of others.
+  const price = input.ticketPrice ?? 100;
+  const fill = homeFillRatio({ support, form: input.homeForm, price });
+  const variance = 1 + (Math.random() - 0.5) * 0.14; // ±7% ruído por jogo
+  const homeIn = Math.max(
+    0,
+    Math.min(homeAlloc, Math.round(homeAlloc * fill * variance)),
+  );
+
   const awayWilling = input.awayFans
     ? Math.round(
         input.awayFans.loyal * 0.04 +
@@ -104,9 +114,8 @@ export function computeAttendance(input: {
           input.awayFans.bandwagon * 0.005,
       )
     : 0;
-
-  const homeIn = Math.min(homeAlloc, homeWilling);
   const awayIn = Math.min(awayAlloc, awayWilling);
+
   const attendance = homeIn + awayIn;
   return {
     attendance,
@@ -115,6 +124,48 @@ export function computeAttendance(input: {
     capacity: input.capacity,
     fillPct: input.capacity > 0 ? attendance / input.capacity : 0,
   };
+}
+
+/**
+ * Fração [0..0.95] da arquibancada do mandante que efetivamente comparece.
+ * - Apoio cobre o piso (clube pequeno tem pouca demanda mesmo de graça).
+ * - Forma puxa para cima/baixo.
+ * - Preço gera elasticidade: ingresso caro afasta o público modinha primeiro.
+ */
+function homeFillRatio(input: {
+  support: number;
+  form: number;
+  price: number;
+}): number {
+  const supportFill = 0.30 + input.support * 0.45; // 0.30 — 0.75
+  const formFill = (input.form - 0.5) * 0.18; // ±0.09
+  const priceRatio = Math.max(0, Math.min(1, input.price / MAX_TICKET_PRICE));
+  const priceFill = 0.08 - priceRatio * 0.55; // +0.08 (grátis) → -0.47 (teto)
+  const raw = supportFill + formFill + priceFill;
+  if (raw < 0.05) return 0.05;
+  if (raw > 0.92) return 0.92;
+  return raw;
+}
+
+/** Teto máximo (R$) que o usuário pode cobrar por ingresso. */
+export const MAX_TICKET_PRICE = 250;
+
+/**
+ * Preço médio sugerido do ingresso para a partida (R$, 0–MAX_TICKET_PRICE).
+ * Cresce com o tamanho da torcida e a forma recente; piso baixo para clubes
+ * pequenos.
+ */
+export function ticketPrice(input: {
+  fans: ClubFans | null;
+  form: number;
+}): number {
+  if (!input.fans) return 25;
+  const total = totalFans(input.fans);
+  const sizeFactor = Math.min(1, total / 25_000_000);
+  const base = 20 + 130 * sizeFactor; // R$ 20 — R$ 150
+  const formMult = 0.6 + 0.9 * Math.max(0, Math.min(1, input.form)); // 0.6 — 1.5
+  const raw = Math.round(base * formMult);
+  return Math.max(0, Math.min(MAX_TICKET_PRICE, raw));
 }
 
 function willingHomeAttendance(fans: ClubFans, form: number): number {

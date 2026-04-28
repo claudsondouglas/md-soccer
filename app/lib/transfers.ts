@@ -10,6 +10,7 @@ import { findClub, findClubAnywhere, type Club, type League } from "./leagues";
 import { formatCompact } from "./finance";
 import { pushNotification } from "./notifications";
 import { effectivePrice } from "./values";
+import { contractEndAt, expectedSalary } from "./salary";
 
 const POSITION_SLOTS: Record<PlayerPosition, number> = {
   GK: 3,
@@ -32,6 +33,10 @@ export interface ExecuteTransferInput {
   date: number;
   userClubId: string | null;
   leagueId?: string;
+  /** Salário anual (R$) acordado com o jogador no novo clube. */
+  salary: number;
+  /** Timestamp UTC do fim do novo contrato. */
+  contractUntil: number;
 }
 
 export async function executeTransfer(
@@ -48,6 +53,8 @@ export async function executeTransfer(
       await db.players.update(input.player.id, {
         clubId: input.toClubId,
         listed: false,
+        salary: input.salary,
+        contractUntil: input.contractUntil,
       });
 
       if (isUserBuyer) {
@@ -308,6 +315,7 @@ export async function runAiTransferRound(input: {
 
       if (!bestOption) continue;
 
+      const aiYears = 2 + Math.floor(Math.random() * 3); // 2..4
       await executeTransfer({
         saveId: input.saveId,
         player: bestOption.player,
@@ -317,6 +325,8 @@ export async function runAiTransferRound(input: {
         date: input.date,
         userClubId: input.userClubId,
         leagueId: input.league.id,
+        salary: expectedSalary(bestOption.player),
+        contractUntil: contractEndAt(input.date, aiYears),
       });
 
       cashByClub.set(

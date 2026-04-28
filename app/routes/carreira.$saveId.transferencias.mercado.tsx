@@ -17,6 +17,8 @@ import {
 import { formatCompact } from "~/lib/finance";
 import { useGame } from "~/lib/store";
 import { effectivePrice } from "~/lib/values";
+import { ContractModal } from "~/components/contract-modal";
+import type { ContractOffer } from "~/lib/salary";
 import type { CarreiraOutletContext } from "./carreira.layout";
 import type { Route } from "./+types/carreira.$saveId.transferencias.mercado";
 
@@ -100,6 +102,11 @@ export default function MarketPage() {
   const [sort, setSort] = useState<SortKey>("ovr");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [negotiating, setNegotiating] = useState<{
+    player: Player;
+    price: number;
+  } | null>(null);
+  const [rejection, setRejection] = useState<string | null>(null);
 
   const dirty = useMemo(
     () =>
@@ -232,16 +239,31 @@ export default function MarketPage() {
     return out;
   }, [filtered, applied.listing, sort]);
 
-  async function onBuy(player: Player) {
-    setBusyId(player.id);
+  function startNegotiation(player: Player, price: number) {
+    setRejection(null);
     setFeedback(null);
-    const result = await buyPlayer(player.id);
+    setNegotiating({ player, price });
+  }
+
+  async function submitOffer(offer: ContractOffer) {
+    if (!negotiating) return;
+    setBusyId(negotiating.player.id);
+    const result = await buyPlayer(negotiating.player.id, offer);
     setBusyId(null);
-    setFeedback(
-      result.ok
-        ? `${player.name} contratado por ${formatCompact(result.price ?? 0)}.`
-        : (result.reason ?? "Não foi possível comprar."),
-    );
+    if (result.ok) {
+      setNegotiating(null);
+      setRejection(null);
+      setFeedback(
+        `${negotiating.player.name} contratado por ${formatCompact(result.price ?? 0)} + ${formatCompact(offer.salary)}/ano.`,
+      );
+      return;
+    }
+    if (result.rejectedByPlayer) {
+      setRejection(result.reason ?? "Jogador recusou a oferta");
+      return;
+    }
+    setNegotiating(null);
+    setFeedback(result.reason ?? "Não foi possível comprar.");
   }
 
   function resetFilters() {
@@ -553,10 +575,10 @@ export default function MarketPage() {
                         <button
                           type="button"
                           disabled={busy || cantAfford}
-                          onClick={() => void onBuy(p)}
+                          onClick={() => startNegotiation(p, r.price)}
                           className="px-3 py-1 rounded-md bg-pink-500 hover:bg-pink-400 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold uppercase tracking-wider transition"
                         >
-                          {busy ? "…" : "Comprar"}
+                          {busy ? "…" : "Negociar"}
                         </button>
                       </td>
                     </tr>
@@ -567,6 +589,21 @@ export default function MarketPage() {
           </div>
         )}
       </section>
+
+      {negotiating && (
+        <ContractModal
+          player={negotiating.player}
+          transferPrice={negotiating.price}
+          cash={cash}
+          onConfirm={submitOffer}
+          onCancel={() => {
+            setNegotiating(null);
+            setRejection(null);
+          }}
+          busy={busyId === negotiating.player.id}
+          rejectionReason={rejection}
+        />
+      )}
     </>
   );
 }

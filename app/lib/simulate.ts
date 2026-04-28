@@ -34,9 +34,12 @@ export interface SimulateMatchInput {
 }
 
 const STOPPAGE_MAX = 5;
-const HOME_ATTACK_BOOST_MAX = 5;
-const HOME_DEFENSE_BOOST_MAX = 2.5;
-const HOME_BOOST_FLOOR = 0.3;
+const HOME_ATTACK_BOOST_MAX = 6;
+const HOME_DEFENSE_BOOST_MAX = 3;
+const HOME_BOOST_FLOOR = 0.6;
+/** Per-shot goal probability bonus for the home side, scales with crowd. */
+const HOME_GOAL_BOOST_MAX = 0.03;
+const HOME_GOAL_BOOST_FLOOR = 0.005;
 const ASSIST_PROBABILITY = 0.78;
 const MAX_SUBS_PER_TEAM = 5;
 const SUB_WINDOWS = [55, 65, 75, 82];
@@ -104,6 +107,11 @@ interface TeamState {
   attackBoost: number;
   /** Home-only crowd-derived defense boost. Zero for away. */
   defenseBoost: number;
+  /** Per-shot goal probability bonus while attacking. Zero for away. */
+  homeGoalBoost: number;
+  /** Cached attack/defense indices (recomputed once at kickoff). */
+  attackIndex: number;
+  defenseIndex: number;
 }
 
 export function simulateMatch(input: SimulateMatchInput): SimulationResult {
@@ -114,12 +122,8 @@ export function simulateMatch(input: SimulateMatchInput): SimulationResult {
   const awaySplit = splitSquad(input.awaySquad, input.awayFormation);
   const homeStarters = homeSplit.starters;
   const awayStarters = awaySplit.starters;
-  const homeBench = input.homeSquad.filter(
-    (p) => !homeStarters.includes(p),
-  );
-  const awayBench = input.awaySquad.filter(
-    (p) => !awayStarters.includes(p),
-  );
+  const homeBench = input.homeSquad.filter((p) => !homeStarters.includes(p));
+  const awayBench = input.awaySquad.filter((p) => !awayStarters.includes(p));
 
   const state = new Map<string, PlayerState>();
   for (const p of homeStarters) {
@@ -132,6 +136,7 @@ export function simulateMatch(input: SimulateMatchInput): SimulationResult {
   const crowd = Math.max(0, Math.min(1, input.crowdFactor ?? 0.6));
   const homeAttackBoost = HOME_BOOST_FLOOR + crowd * HOME_ATTACK_BOOST_MAX;
   const homeDefenseBoost = HOME_BOOST_FLOOR + crowd * HOME_DEFENSE_BOOST_MAX;
+  const homeGoalBoost = HOME_GOAL_BOOST_FLOOR + crowd * HOME_GOAL_BOOST_MAX;
 
   const homeTeam: TeamState = {
     side: "home",
@@ -148,6 +153,9 @@ export function simulateMatch(input: SimulateMatchInput): SimulationResult {
     formationFws: countByPos(homeStarters, "FW"),
     attackBoost: homeAttackBoost,
     defenseBoost: homeDefenseBoost,
+    homeGoalBoost,
+    attackIndex: 0,
+    defenseIndex: 0,
   };
   const awayTeam: TeamState = {
     side: "away",
@@ -164,7 +172,15 @@ export function simulateMatch(input: SimulateMatchInput): SimulationResult {
     formationFws: countByPos(awayStarters, "FW"),
     attackBoost: 0,
     defenseBoost: 0,
+    homeGoalBoost: 0,
+    attackIndex: 0,
+    defenseIndex: 0,
   };
+
+  homeTeam.attackIndex = computeAttackIndex(homeTeam);
+  homeTeam.defenseIndex = computeDefenseIndex(homeTeam);
+  awayTeam.attackIndex = computeAttackIndex(awayTeam);
+  awayTeam.defenseIndex = computeDefenseIndex(awayTeam);
 
   // Plan attacks: better team makes more attacks
   const homeAttacks = planAttackCount(homeTeam, awayTeam);
@@ -318,10 +334,8 @@ function countByPos(squad: Player[], pos: PlayerPosition): number {
 }
 
 function planAttackCount(team: TeamState, opponent: TeamState): number {
-  const teamAttack = computeAttackIndex(team);
-  const oppDefense = computeDefenseIndex(opponent);
-  const delta = teamAttack - oppDefense;
-  return clampInt(8 + Math.round(delta * 0.18) + randInt(0, 4), 4, 18);
+  const delta = team.attackIndex - opponent.defenseIndex;
+  return clampInt(9 + Math.round(delta * 0.22) + randInt(0, 4), 3, 22);
 }
 
 function computeAttackIndex(team: TeamState): number {
@@ -333,8 +347,8 @@ function computeAttackIndex(team: TeamState): number {
   const dfDef = avg(dfs, (p) => (p.def + p.fis) / 2);
   let total =
     0.55 * fwAttack +
-    0.30 * mfPass +
-    0.10 * dfDef +
+    0.3 * mfPass +
+    0.1 * dfDef +
     8 * (team.form - 0.5) +
     14 * (team.rating - 0.5) +
     team.formAttack;
@@ -351,7 +365,7 @@ function computeDefenseIndex(team: TeamState): number {
   const gkRating = gk ? (gk.gl + gk.con) / 2 : 60;
   let total =
     0.55 * dfDef +
-    0.20 * mfBalance +
+    0.2 * mfBalance +
     0.25 * gkRating +
     8 * (team.form - 0.5) +
     14 * (team.rating - 0.5) +
@@ -381,53 +395,94 @@ function generateAttackEvent(input: {
   const defenders = onFieldPlayers(input.state, input.defendingTeam.side);
   if (attackers.length === 0) return null;
 
-  // Stamina-weighted strengths.
-  const atkStr = attackers.reduce((s, p) => {
-    const st = input.state.get(p.id)!;
-    const factor = 0.55 + (st.stamina / 100) * 0.45;
-    return s + p.overall * factor * (p.position === "FW" ? 1.4 : p.position === "MF" ? 1 : 0.5);
-  }, 0);
-  const defStr = defenders.reduce((s, p) => {
-    const st = input.state.get(p.id)!;
-    const factor = 0.55 + (st.stamina / 100) * 0.45;
-    return s + p.overall * factor * (p.position === "DF" ? 1.3 : p.position === "MF" ? 0.8 : p.position === "GK" ? 0.6 : 0.3);
-  }, 0);
-  const playerCountAdvantage = (attackers.length - defenders.length) * 0.05;
-  const delta = clamp(
-    (atkStr - defStr) / Math.max(120, defStr) + playerCountAdvantage,
-    -1.2,
-    1.2,
+  // Per-shot stamina factor: tired squads convert worse and concede more.
+  const atkStamina = avgStamina(attackers, input.state);
+  const defStamina = avgStamina(defenders, input.state);
+
+  // Index-based skill differential — already bakes in OVR, form, club rating,
+  // formation and (for home) the crowd boost.
+  const indexDelta =
+    (input.attackingTeam.attackIndex - input.defendingTeam.defenseIndex) / 18;
+  const staminaDelta = (atkStamina - defStamina) / 100;
+  const playerCountAdvantage = (attackers.length - defenders.length) * 0.04;
+  const homeBonus = input.attackingTeam.homeGoalBoost;
+  const skillDelta = clamp(
+    indexDelta + staminaDelta * 0.4 + playerCountAdvantage,
+    -3,
+    3,
   );
 
-  const goalP = clamp(0.10 + delta * 0.06, 0.02, 0.28);
-  const bigChanceP = clamp(0.08 + delta * 0.03, 0.04, 0.18);
-  const saveP = clamp(0.13 - delta * 0.05, 0.05, 0.22);
-  const postP = clamp(0.03 + delta * 0.005, 0.015, 0.05);
+  const goalP = clamp(0.1 + skillDelta * 0.04 + homeBonus, 0.02, 0.34);
+  const bigChanceP = clamp(0.08 + skillDelta * 0.02, 0.04, 0.18);
+  const saveP = clamp(0.13 - skillDelta * 0.03, 0.05, 0.22);
+  const postP = clamp(0.03 + skillDelta * 0.004, 0.015, 0.05);
   const offsideP = 0.04;
 
   const r = Math.random();
   let cum = 0;
   cum += goalP;
   if (r < cum) {
-    return makeShotEvent("goal", input.attackingTeam.side, attackers, input.state, input.minute, true);
+    return makeShotEvent(
+      "goal",
+      input.attackingTeam.side,
+      attackers,
+      input.state,
+      input.minute,
+      true,
+    );
   }
   cum += bigChanceP;
   if (r < cum) {
-    return makeShotEvent("big_chance", input.attackingTeam.side, attackers, input.state, input.minute, false);
+    return makeShotEvent(
+      "big_chance",
+      input.attackingTeam.side,
+      attackers,
+      input.state,
+      input.minute,
+      false,
+    );
   }
   cum += saveP;
   if (r < cum) {
-    return makeShotEvent("save", input.attackingTeam.side, attackers, input.state, input.minute, false);
+    return makeShotEvent(
+      "save",
+      input.attackingTeam.side,
+      attackers,
+      input.state,
+      input.minute,
+      false,
+    );
   }
   cum += postP;
   if (r < cum) {
-    return makeShotEvent("post", input.attackingTeam.side, attackers, input.state, input.minute, false);
+    return makeShotEvent(
+      "post",
+      input.attackingTeam.side,
+      attackers,
+      input.state,
+      input.minute,
+      false,
+    );
   }
   cum += offsideP;
   if (r < cum) {
-    return makeShotEvent("offside", input.attackingTeam.side, attackers, input.state, input.minute, false);
+    return makeShotEvent(
+      "offside",
+      input.attackingTeam.side,
+      attackers,
+      input.state,
+      input.minute,
+      false,
+    );
   }
-  return makeShotEvent("shot_off", input.attackingTeam.side, attackers, input.state, input.minute, false);
+  return makeShotEvent(
+    "shot_off",
+    input.attackingTeam.side,
+    attackers,
+    input.state,
+    input.minute,
+    false,
+  );
 }
 
 function makeShotEvent(
@@ -450,7 +505,9 @@ function makeShotEvent(
       const assister = pickWeighted(candidates, (p) => {
         const st = state.get(p.id);
         const stamFactor = st ? 0.5 + (st.stamina / 100) * 0.5 : 1;
-        return ASSIST_POSITION_WEIGHT[p.position] * (p.pas / 100 + 0.2) * stamFactor;
+        return (
+          ASSIST_POSITION_WEIGHT[p.position] * (p.pas / 100 + 0.2) * stamFactor
+        );
       });
       assistId = assister.id;
     }
@@ -478,11 +535,7 @@ function applyEventToState(
   } else if (e.type === "save") {
     // Find opposing GK
     for (const s of state.values()) {
-      if (
-        s.onField &&
-        s.side !== e.side &&
-        s.player.position === "GK"
-      ) {
+      if (s.onField && s.side !== e.side && s.player.position === "GK") {
         s.rating += 0.25;
         break;
       }
@@ -512,8 +565,8 @@ function considerSubstitutions(
 
   // Score: lower is worse → first to be subbed.
   candidates.sort((a, b) => {
-    const aScore = a.rating + (a.stamina / 20);
-    const bScore = b.rating + (b.stamina / 20);
+    const aScore = a.rating + a.stamina / 20;
+    const bScore = b.rating + b.stamina / 20;
     return aScore - bScore;
   });
   const worst = candidates[0];
@@ -632,6 +685,19 @@ function pickWeighted<T>(items: T[], weight: (item: T) => number): T {
 function avg(arr: Player[], get: (p: Player) => number): number {
   if (arr.length === 0) return 60;
   return arr.reduce((s, p) => s + get(p), 0) / arr.length;
+}
+
+function avgStamina(
+  players: Player[],
+  state: Map<string, PlayerState>,
+): number {
+  if (players.length === 0) return 100;
+  let sum = 0;
+  for (const p of players) {
+    const st = state.get(p.id);
+    sum += st ? st.stamina : 100;
+  }
+  return sum / players.length;
 }
 
 function sortedRandomMinutes(count: number, totalMinutes: number): number[] {

@@ -64,89 +64,203 @@ export const TIER_COLOR: Record<SponsorTier, string> = {
 
 const BRANDS: Record<SponsorSlot, BrandDef[]> = {
   material: [
+    // elite
     { id: "nike", name: "Nike", tier: "elite", baseValue: 200_000_000 },
     { id: "adidas", name: "Adidas", tier: "elite", baseValue: 180_000_000 },
-    { id: "puma", name: "Puma", tier: "premium", baseValue: 80_000_000 },
-    {
-      id: "new-balance",
-      name: "New Balance",
-      tier: "premium",
-      baseValue: 60_000_000,
-    },
+    { id: "puma", name: "Puma", tier: "elite", baseValue: 130_000_000 },
+    // premium
+    { id: "new-balance", name: "New Balance", tier: "premium", baseValue: 70_000_000 },
+    { id: "under-armour", name: "Under Armour", tier: "premium", baseValue: 65_000_000 },
+    { id: "asics", name: "Asics", tier: "premium", baseValue: 55_000_000 },
+    { id: "reebok", name: "Reebok", tier: "premium", baseValue: 50_000_000 },
+    { id: "mizuno", name: "Mizuno", tier: "premium", baseValue: 45_000_000 },
+    // mid
     { id: "umbro", name: "Umbro", tier: "mid", baseValue: 25_000_000 },
-    { id: "kappa", name: "Kappa", tier: "mid", baseValue: 15_000_000 },
-    { id: "hummel", name: "Hummel", tier: "mid", baseValue: 12_000_000 },
+    { id: "kappa", name: "Kappa", tier: "mid", baseValue: 18_000_000 },
+    { id: "hummel", name: "Hummel", tier: "mid", baseValue: 16_000_000 },
+    { id: "joma", name: "Joma", tier: "mid", baseValue: 14_000_000 },
+    { id: "macron", name: "Macron", tier: "mid", baseValue: 13_000_000 },
+    { id: "diadora", name: "Diadora", tier: "mid", baseValue: 12_000_000 },
+    { id: "lotto", name: "Lotto", tier: "mid", baseValue: 11_000_000 },
+    { id: "errea", name: "Erreà", tier: "mid", baseValue: 10_000_000 },
     { id: "topper", name: "Topper", tier: "mid", baseValue: 10_000_000, country: "Brasil" },
-    { id: "mizuno", name: "Mizuno", tier: "mid", baseValue: 14_000_000 },
+    { id: "olympikus", name: "Olympikus", tier: "mid", baseValue: 9_000_000, country: "Brasil" },
+    { id: "penalty", name: "Penalty", tier: "mid", baseValue: 8_500_000, country: "Brasil" },
+    { id: "athleta", name: "Athleta", tier: "mid", baseValue: 8_000_000, country: "Brasil" },
+    // low
     { id: "volt", name: "Volt", tier: "low", baseValue: 4_000_000, country: "Brasil" },
+    { id: "super-bolla", name: "Super Bolla", tier: "low", baseValue: 3_500_000, country: "Brasil" },
     { id: "icon", name: "Icon Sports", tier: "low", baseValue: 2_500_000 },
-    { id: "regional-1", name: "Tata Sports", tier: "low", baseValue: 1_500_000 },
+    { id: "tata-sports", name: "Tata Sports", tier: "low", baseValue: 1_500_000 },
+    { id: "kanxa", name: "Kanxa", tier: "low", baseValue: 1_200_000, country: "Brasil" },
+    { id: "saturno", name: "Saturno", tier: "low", baseValue: 1_000_000 },
   ],
   master: [
-    { id: "emirates", name: "Emirates", tier: "elite", baseValue: 350_000_000 },
-    { id: "etihad", name: "Etihad Airways", tier: "elite", baseValue: 280_000_000 },
+    // elite
+    { id: "emirates", name: "Emirates", tier: "elite", baseValue: 320_000_000 },
+    { id: "etihad", name: "Etihad Airways", tier: "elite", baseValue: 270_000_000 },
+    { id: "qatar-airways", name: "Qatar Airways", tier: "elite", baseValue: 260_000_000 },
+    { id: "rakuten", name: "Rakuten", tier: "elite", baseValue: 200_000_000 },
     { id: "chevrolet", name: "Chevrolet", tier: "elite", baseValue: 220_000_000 },
-    { id: "rakuten", name: "Rakuten", tier: "elite", baseValue: 180_000_000 },
-    { id: "qatar", name: "Qatar Airways", tier: "elite", baseValue: 250_000_000 },
-    { id: "itau", name: "Itaú", tier: "premium", baseValue: 90_000_000, country: "Brasil" },
-    { id: "bradesco", name: "Bradesco", tier: "premium", baseValue: 80_000_000, country: "Brasil" },
-    { id: "santander", name: "Santander", tier: "premium", baseValue: 70_000_000 },
-    { id: "bb", name: "Banco do Brasil", tier: "premium", baseValue: 75_000_000, country: "Brasil" },
+    { id: "visa", name: "Visa", tier: "elite", baseValue: 180_000_000 },
+    { id: "mastercard", name: "Mastercard", tier: "elite", baseValue: 170_000_000 },
+    { id: "microsoft", name: "Microsoft", tier: "elite", baseValue: 160_000_000 },
+    { id: "spotify", name: "Spotify", tier: "elite", baseValue: 150_000_000 },
+    { id: "hsbc", name: "HSBC", tier: "elite", baseValue: 140_000_000 },
+    { id: "standard-chartered", name: "Standard Chartered", tier: "elite", baseValue: 135_000_000 },
+    { id: "amazon", name: "Amazon", tier: "elite", baseValue: 145_000_000 },
+    // premium
+    { id: "itau", name: "Itaú", tier: "premium", baseValue: 95_000_000, country: "Brasil" },
+    { id: "bradesco", name: "Bradesco", tier: "premium", baseValue: 85_000_000, country: "Brasil" },
+    { id: "santander", name: "Santander", tier: "premium", baseValue: 75_000_000 },
+    { id: "bb", name: "Banco do Brasil", tier: "premium", baseValue: 80_000_000, country: "Brasil" },
+    { id: "btg-pactual", name: "BTG Pactual", tier: "premium", baseValue: 70_000_000, country: "Brasil" },
+    { id: "xp", name: "XP Investimentos", tier: "premium", baseValue: 65_000_000, country: "Brasil" },
+    { id: "nubank", name: "Nubank", tier: "premium", baseValue: 78_000_000, country: "Brasil" },
+    { id: "inter", name: "Banco Inter", tier: "premium", baseValue: 55_000_000, country: "Brasil" },
+    { id: "c6", name: "C6 Bank", tier: "premium", baseValue: 50_000_000, country: "Brasil" },
+    { id: "mercado-pago", name: "Mercado Pago", tier: "premium", baseValue: 70_000_000 },
+    { id: "petrobras", name: "Petrobras", tier: "premium", baseValue: 90_000_000, country: "Brasil" },
+    { id: "vale", name: "Vale", tier: "premium", baseValue: 75_000_000, country: "Brasil" },
+    { id: "magalu", name: "Magazine Luiza", tier: "premium", baseValue: 60_000_000, country: "Brasil" },
+    { id: "mercado-livre", name: "Mercado Livre", tier: "premium", baseValue: 68_000_000 },
     { id: "galicia", name: "Banco Galicia", tier: "premium", baseValue: 60_000_000, country: "Argentina" },
-    { id: "ypf", name: "YPF", tier: "premium", baseValue: 55_000_000, country: "Argentina" },
-    { id: "mercado-pago", name: "Mercado Pago", tier: "premium", baseValue: 65_000_000 },
+    { id: "macro", name: "Banco Macro", tier: "premium", baseValue: 55_000_000, country: "Argentina" },
+    { id: "ypf", name: "YPF", tier: "premium", baseValue: 60_000_000, country: "Argentina" },
+    { id: "fiat", name: "Fiat", tier: "premium", baseValue: 50_000_000 },
+    { id: "hyundai", name: "Hyundai", tier: "premium", baseValue: 55_000_000 },
+    // mid
     { id: "atacadao", name: "Atacadão", tier: "mid", baseValue: 22_000_000, country: "Brasil" },
     { id: "casas-bahia", name: "Casas Bahia", tier: "mid", baseValue: 18_000_000, country: "Brasil" },
     { id: "havan", name: "Havan", tier: "mid", baseValue: 16_000_000, country: "Brasil" },
-    { id: "fiat", name: "Fiat", tier: "mid", baseValue: 25_000_000 },
-    { id: "regional-master-1", name: "Construtora Local", tier: "low", baseValue: 4_000_000 },
-    { id: "regional-master-2", name: "Supermercado Local", tier: "low", baseValue: 3_000_000 },
+    { id: "americanas", name: "Lojas Americanas", tier: "mid", baseValue: 15_000_000, country: "Brasil" },
+    { id: "olx", name: "OLX", tier: "mid", baseValue: 14_000_000 },
+    { id: "vivara", name: "Vivara", tier: "mid", baseValue: 13_000_000, country: "Brasil" },
+    { id: "hapvida", name: "Hapvida", tier: "mid", baseValue: 12_000_000, country: "Brasil" },
+    { id: "unimed", name: "Unimed", tier: "mid", baseValue: 14_000_000, country: "Brasil" },
+    { id: "sicredi", name: "Sicredi", tier: "mid", baseValue: 11_000_000, country: "Brasil" },
+    { id: "bmg", name: "BMG", tier: "mid", baseValue: 10_000_000, country: "Brasil" },
+    { id: "gerdau", name: "Gerdau", tier: "mid", baseValue: 16_000_000, country: "Brasil" },
+    // low
+    { id: "construtora-local", name: "Construtora Local", tier: "low", baseValue: 4_000_000 },
+    { id: "supermercado-local", name: "Supermercado Local", tier: "low", baseValue: 3_000_000 },
+    { id: "lojista-local", name: "Lojista Local", tier: "low", baseValue: 2_500_000 },
+    { id: "padaria-rede", name: "Padaria em Rede", tier: "low", baseValue: 1_500_000 },
   ],
   sleeve_right: [
-    { id: "bet365", name: "Bet365", tier: "elite", baseValue: 75_000_000 },
+    // elite
+    { id: "bet365", name: "Bet365", tier: "elite", baseValue: 80_000_000 },
+    { id: "betway", name: "Betway", tier: "elite", baseValue: 65_000_000 },
     { id: "pixbet", name: "Pixbet", tier: "elite", baseValue: 60_000_000, country: "Brasil" },
+    { id: "stake", name: "Stake", tier: "elite", baseValue: 70_000_000 },
+    { id: "betfair", name: "Betfair", tier: "elite", baseValue: 55_000_000 },
+    // premium
     { id: "betano", name: "Betano", tier: "premium", baseValue: 45_000_000 },
-    { id: "sportingbet", name: "Sportingbet", tier: "premium", baseValue: 40_000_000 },
-    { id: "stake", name: "Stake", tier: "premium", baseValue: 50_000_000 },
-    { id: "galera-bet", name: "Galera Bet", tier: "premium", baseValue: 35_000_000, country: "Brasil" },
-    { id: "binance", name: "Binance", tier: "premium", baseValue: 30_000_000 },
+    { id: "sportingbet", name: "Sportingbet", tier: "premium", baseValue: 42_000_000 },
+    { id: "superbet", name: "Superbet", tier: "premium", baseValue: 38_000_000 },
+    { id: "esportes-da-sorte", name: "Esportes da Sorte", tier: "premium", baseValue: 35_000_000, country: "Brasil" },
+    { id: "galera-bet", name: "Galera Bet", tier: "premium", baseValue: 32_000_000, country: "Brasil" },
+    { id: "binance", name: "Binance", tier: "premium", baseValue: 35_000_000 },
+    { id: "coinbase", name: "Coinbase", tier: "premium", baseValue: 30_000_000 },
+    { id: "parimatch", name: "Parimatch", tier: "premium", baseValue: 28_000_000 },
+    // mid
     { id: "betsson", name: "Betsson", tier: "mid", baseValue: 18_000_000 },
     { id: "kto", name: "KTO", tier: "mid", baseValue: 14_000_000, country: "Brasil" },
-    { id: "regional-bet", name: "Bet Regional", tier: "low", baseValue: 3_000_000 },
+    { id: "novibet", name: "Novibet", tier: "mid", baseValue: 13_000_000 },
+    { id: "f12bet", name: "F12 Bet", tier: "mid", baseValue: 11_000_000, country: "Brasil" },
+    { id: "vai-de-bet", name: "Vai de Bet", tier: "mid", baseValue: 10_000_000, country: "Brasil" },
+    { id: "blaze", name: "Blaze", tier: "mid", baseValue: 9_000_000 },
+    { id: "mercado-bitcoin", name: "Mercado Bitcoin", tier: "mid", baseValue: 8_500_000, country: "Brasil" },
+    // low
+    { id: "casa-aposta-regional", name: "Casa de Apostas Regional", tier: "low", baseValue: 3_000_000 },
+    { id: "loteria-local", name: "Loteria Local", tier: "low", baseValue: 2_000_000 },
+    { id: "betgo-regional", name: "BetGo", tier: "low", baseValue: 1_500_000 },
   ],
   sleeve_left: [
-    { id: "samsung", name: "Samsung", tier: "elite", baseValue: 60_000_000 },
+    // elite
+    { id: "samsung", name: "Samsung", tier: "elite", baseValue: 70_000_000 },
+    { id: "apple", name: "Apple", tier: "elite", baseValue: 90_000_000 },
     { id: "vivo", name: "Vivo", tier: "elite", baseValue: 55_000_000, country: "Brasil" },
-    { id: "claro", name: "Claro", tier: "premium", baseValue: 35_000_000 },
-    { id: "tim", name: "TIM", tier: "premium", baseValue: 30_000_000 },
-    { id: "motorola", name: "Motorola", tier: "premium", baseValue: 28_000_000 },
-    { id: "lg", name: "LG", tier: "premium", baseValue: 25_000_000 },
-    { id: "movistar", name: "Movistar", tier: "premium", baseValue: 26_000_000, country: "Argentina" },
+    { id: "sony", name: "Sony", tier: "elite", baseValue: 60_000_000 },
+    // premium
+    { id: "claro", name: "Claro", tier: "premium", baseValue: 38_000_000 },
+    { id: "tim", name: "TIM", tier: "premium", baseValue: 33_000_000 },
+    { id: "motorola", name: "Motorola", tier: "premium", baseValue: 30_000_000 },
+    { id: "lg", name: "LG", tier: "premium", baseValue: 28_000_000 },
+    { id: "xiaomi", name: "Xiaomi", tier: "premium", baseValue: 32_000_000 },
+    { id: "huawei", name: "Huawei", tier: "premium", baseValue: 30_000_000 },
+    { id: "movistar", name: "Movistar", tier: "premium", baseValue: 28_000_000, country: "Argentina" },
+    { id: "lenovo", name: "Lenovo", tier: "premium", baseValue: 25_000_000 },
+    { id: "dell", name: "Dell", tier: "premium", baseValue: 24_000_000 },
+    // mid
+    { id: "asus", name: "Asus", tier: "mid", baseValue: 16_000_000 },
+    { id: "acer", name: "Acer", tier: "mid", baseValue: 14_000_000 },
+    { id: "intelbras", name: "Intelbras", tier: "mid", baseValue: 12_000_000, country: "Brasil" },
     { id: "personal", name: "Personal", tier: "mid", baseValue: 12_000_000, country: "Argentina" },
     { id: "oi", name: "Oi", tier: "mid", baseValue: 10_000_000, country: "Brasil" },
-    { id: "regional-tech", name: "ISP Local", tier: "low", baseValue: 2_000_000 },
+    { id: "positivo", name: "Positivo", tier: "mid", baseValue: 9_000_000, country: "Brasil" },
+    // low
+    { id: "isp-regional", name: "ISP Regional", tier: "low", baseValue: 2_000_000 },
+    { id: "tv-cabo-local", name: "TV a Cabo Local", tier: "low", baseValue: 1_500_000 },
+    { id: "informatica-regional", name: "Loja de Informática", tier: "low", baseValue: 1_000_000 },
   ],
   shorts: [
-    { id: "uber", name: "Uber", tier: "elite", baseValue: 40_000_000 },
-    { id: "latam", name: "Latam Airlines", tier: "elite", baseValue: 35_000_000 },
-    { id: "azul", name: "Azul", tier: "premium", baseValue: 22_000_000, country: "Brasil" },
-    { id: "gol", name: "GOL", tier: "premium", baseValue: 20_000_000, country: "Brasil" },
-    { id: "99", name: "99", tier: "premium", baseValue: 18_000_000, country: "Brasil" },
-    { id: "aerolineas", name: "Aerolíneas Argentinas", tier: "premium", baseValue: 15_000_000, country: "Argentina" },
-    { id: "renault", name: "Renault", tier: "mid", baseValue: 12_000_000 },
-    { id: "volkswagen", name: "Volkswagen", tier: "mid", baseValue: 14_000_000 },
-    { id: "regional-mob", name: "Transporte Local", tier: "low", baseValue: 1_500_000 },
+    // elite
+    { id: "uber", name: "Uber", tier: "elite", baseValue: 45_000_000 },
+    { id: "latam", name: "Latam Airlines", tier: "elite", baseValue: 38_000_000 },
+    { id: "booking", name: "Booking.com", tier: "elite", baseValue: 35_000_000 },
+    { id: "airbnb", name: "Airbnb", tier: "elite", baseValue: 32_000_000 },
+    // premium
+    { id: "azul", name: "Azul", tier: "premium", baseValue: 24_000_000, country: "Brasil" },
+    { id: "gol", name: "GOL", tier: "premium", baseValue: 22_000_000, country: "Brasil" },
+    { id: "99", name: "99", tier: "premium", baseValue: 20_000_000, country: "Brasil" },
+    { id: "cabify", name: "Cabify", tier: "premium", baseValue: 18_000_000 },
+    { id: "aerolineas", name: "Aerolíneas Argentinas", tier: "premium", baseValue: 18_000_000, country: "Argentina" },
+    { id: "decolar", name: "Decolar.com", tier: "premium", baseValue: 16_000_000 },
+    { id: "smiles", name: "Smiles", tier: "premium", baseValue: 14_000_000, country: "Brasil" },
+    { id: "toyota", name: "Toyota", tier: "premium", baseValue: 25_000_000 },
+    { id: "honda", name: "Honda", tier: "premium", baseValue: 22_000_000 },
+    // mid
+    { id: "renault", name: "Renault", tier: "mid", baseValue: 14_000_000 },
+    { id: "volkswagen", name: "Volkswagen", tier: "mid", baseValue: 16_000_000 },
+    { id: "peugeot", name: "Peugeot", tier: "mid", baseValue: 12_000_000 },
+    { id: "localiza", name: "Localiza", tier: "mid", baseValue: 13_000_000, country: "Brasil" },
+    { id: "movida", name: "Movida", tier: "mid", baseValue: 11_000_000, country: "Brasil" },
+    { id: "unidas", name: "Unidas", tier: "mid", baseValue: 10_000_000, country: "Brasil" },
+    { id: "hertz", name: "Hertz", tier: "mid", baseValue: 12_000_000 },
+    // low
+    { id: "transporte-local", name: "Transporte Local", tier: "low", baseValue: 1_500_000 },
+    { id: "agencia-viagem-local", name: "Agência de Viagem Local", tier: "low", baseValue: 1_200_000 },
+    { id: "taxi-cooperativa", name: "Cooperativa de Táxi", tier: "low", baseValue: 900_000 },
   ],
   collar: [
-    { id: "heineken", name: "Heineken", tier: "elite", baseValue: 45_000_000 },
-    { id: "coca-cola", name: "Coca-Cola", tier: "elite", baseValue: 50_000_000 },
-    { id: "brahma", name: "Brahma", tier: "premium", baseValue: 30_000_000, country: "Brasil" },
-    { id: "antarctica", name: "Antarctica", tier: "premium", baseValue: 25_000_000, country: "Brasil" },
-    { id: "quilmes", name: "Quilmes", tier: "premium", baseValue: 28_000_000, country: "Argentina" },
-    { id: "skol", name: "Skol", tier: "premium", baseValue: 22_000_000, country: "Brasil" },
-    { id: "guarana", name: "Guaraná Antarctica", tier: "mid", baseValue: 14_000_000, country: "Brasil" },
-    { id: "ades", name: "Ades", tier: "mid", baseValue: 8_000_000 },
-    { id: "regional-food", name: "Marca Local", tier: "low", baseValue: 1_200_000 },
+    // elite
+    { id: "coca-cola", name: "Coca-Cola", tier: "elite", baseValue: 55_000_000 },
+    { id: "heineken", name: "Heineken", tier: "elite", baseValue: 50_000_000 },
+    { id: "red-bull", name: "Red Bull", tier: "elite", baseValue: 48_000_000 },
+    { id: "pepsi", name: "Pepsi", tier: "elite", baseValue: 45_000_000 },
+    { id: "budweiser", name: "Budweiser", tier: "elite", baseValue: 40_000_000 },
+    // premium
+    { id: "brahma", name: "Brahma", tier: "premium", baseValue: 32_000_000, country: "Brasil" },
+    { id: "antarctica", name: "Antarctica", tier: "premium", baseValue: 28_000_000, country: "Brasil" },
+    { id: "skol", name: "Skol", tier: "premium", baseValue: 26_000_000, country: "Brasil" },
+    { id: "stella", name: "Stella Artois", tier: "premium", baseValue: 30_000_000 },
+    { id: "corona", name: "Corona", tier: "premium", baseValue: 28_000_000 },
+    { id: "quilmes", name: "Quilmes", tier: "premium", baseValue: 30_000_000, country: "Argentina" },
+    { id: "monster", name: "Monster Energy", tier: "premium", baseValue: 26_000_000 },
+    { id: "gatorade", name: "Gatorade", tier: "premium", baseValue: 28_000_000 },
+    // mid
+    { id: "guarana", name: "Guaraná Antarctica", tier: "mid", baseValue: 16_000_000, country: "Brasil" },
+    { id: "itaipava", name: "Itaipava", tier: "mid", baseValue: 14_000_000, country: "Brasil" },
+    { id: "bohemia", name: "Bohemia", tier: "mid", baseValue: 12_000_000, country: "Brasil" },
+    { id: "original", name: "Original", tier: "mid", baseValue: 11_000_000, country: "Brasil" },
+    { id: "ades", name: "Ades", tier: "mid", baseValue: 9_000_000 },
+    { id: "do-bem", name: "Do Bem", tier: "mid", baseValue: 8_000_000, country: "Brasil" },
+    { id: "schin", name: "Nova Schin", tier: "mid", baseValue: 7_500_000, country: "Brasil" },
+    // low
+    { id: "marca-local-bebidas", name: "Marca Local de Bebidas", tier: "low", baseValue: 1_500_000 },
+    { id: "padaria-marca", name: "Padaria de Bairro", tier: "low", baseValue: 900_000 },
+    { id: "confeitaria-regional", name: "Confeitaria Regional", tier: "low", baseValue: 1_100_000 },
   ],
 };
 
@@ -230,18 +344,55 @@ const TIER_REQUIREMENT: Record<SponsorTier, number> = {
   low: 0,
 };
 
+const TIER_RANK: Record<SponsorTier, number> = {
+  elite: 4,
+  premium: 3,
+  mid: 2,
+  low: 1,
+};
+const TIER_BY_RANK: SponsorTier[] = ["low", "mid", "premium", "elite"];
+
+/** Maior tier ao qual o clube pode aspirar dada sua atratividade. */
+function ceilingTier(attractiveness: number): SponsorTier {
+  if (attractiveness >= 70) return "elite";
+  if (attractiveness >= 50) return "premium";
+  if (attractiveness >= 25) return "mid";
+  return "low";
+}
+
+/** Janela de tiers permitida (teto e teto-1) para manter coerência das ofertas. */
+function allowedTiersFor(ceiling: SponsorTier): SponsorTier[] {
+  const r = TIER_RANK[ceiling];
+  return TIER_BY_RANK.filter((t) => {
+    const tr = TIER_RANK[t];
+    return tr === r || tr === r - 1;
+  });
+}
+
+interface PickBrandOptions {
+  excludeIds?: Set<string>;
+  allowedTiers?: SponsorTier[];
+}
+
 /**
  * Picks a brand for a given slot, weighted by attractiveness fit + country
- * affinity. Returns null if no brand matches the floor (very unlikely).
+ * affinity. Honra `excludeIds` (evita repetir marcas já oferecidas) e
+ * `allowedTiers` (mantém coerência da janela de tiers). Retorna null se nada
+ * passa nos filtros.
  */
 function pickBrandForSlot(
   slot: SponsorSlot,
   attractiveness: number,
   country: string,
+  options: PickBrandOptions = {},
 ): BrandDef | null {
-  const eligible = BRANDS[slot].filter(
-    (b) => attractiveness >= TIER_REQUIREMENT[b.tier],
-  );
+  const { excludeIds, allowedTiers } = options;
+  const eligible = BRANDS[slot].filter((b) => {
+    if (attractiveness < TIER_REQUIREMENT[b.tier]) return false;
+    if (allowedTiers && !allowedTiers.includes(b.tier)) return false;
+    if (excludeIds?.has(b.id)) return false;
+    return true;
+  });
   if (eligible.length === 0) return null;
   const weights = eligible.map((b) => {
     let w = 1;
@@ -289,8 +440,47 @@ export interface BuildOfferInput {
 }
 
 export function buildOffer(input: BuildOfferInput): SponsorOffer | null {
-  const brand = pickBrandForSlot(input.slot, input.attractiveness, input.country);
+  const brand = pickBrandForSlot(
+    input.slot,
+    input.attractiveness,
+    input.country,
+  );
   if (!brand) return null;
+  return brandToOffer(brand, input);
+}
+
+/**
+ * Gera até `count` ofertas coerentes pra um slot:
+ * - Marcas sempre distintas (mesma empresa não repete).
+ * - Tiers limitados a uma janela de 2 níveis (teto e logo abaixo) — o teto
+ *   sai do `ceilingTier(attractiveness)`, então clube grande nunca recebe
+ *   uma proposta "regional" misturada com elite.
+ */
+export function buildOffersForSlot(
+  input: BuildOfferInput & { count: number },
+): SponsorOffer[] {
+  const ceiling = ceilingTier(input.attractiveness);
+  const tiers = allowedTiersFor(ceiling);
+  const used = new Set<string>();
+  const offers: SponsorOffer[] = [];
+  for (let i = 0; i < input.count; i++) {
+    const brand = pickBrandForSlot(
+      input.slot,
+      input.attractiveness,
+      input.country,
+      { excludeIds: used, allowedTiers: tiers },
+    );
+    if (!brand) break;
+    used.add(brand.id);
+    offers.push(brandToOffer(brand, input));
+  }
+  return offers;
+}
+
+function brandToOffer(
+  brand: BrandDef,
+  input: BuildOfferInput,
+): SponsorOffer {
   return {
     id: crypto.randomUUID(),
     saveId: input.saveId,
@@ -414,18 +604,15 @@ export async function seedSponsorshipsForSave(
     const offerCount = score > 60 ? 3 : score > 35 ? 2 : 1;
 
     for (const slot of ALL_SLOTS) {
-      const offers: SponsorOffer[] = [];
-      for (let i = 0; i < offerCount; i++) {
-        const o = buildOffer({
-          saveId,
-          clubId: club.clubId,
-          slot,
-          attractiveness: score,
-          country: club.country,
-          yearOffered: startingYear,
-        });
-        if (o) offers.push(o);
-      }
+      const offers = buildOffersForSlot({
+        saveId,
+        clubId: club.clubId,
+        slot,
+        attractiveness: score,
+        country: club.country,
+        yearOffered: startingYear,
+        count: offerCount,
+      });
       if (offers.length === 0) continue;
 
       if (club.clubId === userClubId) {
@@ -529,20 +716,16 @@ export async function processSponsorships(
     }
     for (const slot of ALL_SLOTS) {
       if (activeBySlot.has(slot)) continue;
-      const offers: SponsorOffer[] = [];
-      const offerCount =
-        score > 60 ? 3 : score > 35 ? 2 : 1;
-      for (let i = 0; i < offerCount; i++) {
-        const o = buildOffer({
-          saveId: input.saveId,
-          clubId: club.clubId,
-          slot,
-          attractiveness: score,
-          country: club.country,
-          yearOffered: nextYear,
-        });
-        if (o) offers.push(o);
-      }
+      const offerCount = score > 60 ? 3 : score > 35 ? 2 : 1;
+      const offers = buildOffersForSlot({
+        saveId: input.saveId,
+        clubId: club.clubId,
+        slot,
+        attractiveness: score,
+        country: club.country,
+        yearOffered: nextYear,
+        count: offerCount,
+      });
       if (offers.length === 0) continue;
       if (club.clubId === input.userClubId) {
         newOffers.push(...offers);

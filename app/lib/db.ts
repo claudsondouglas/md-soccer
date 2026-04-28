@@ -1,4 +1,12 @@
 import Dexie, { type EntityTable } from "dexie";
+import type { Formation } from "./leagues";
+
+export interface TeamLineup {
+  GK: string[];
+  DF: string[];
+  MF: string[];
+  FW: string[];
+}
 
 export interface Save {
   id: string;
@@ -18,6 +26,10 @@ export interface Team {
   primaryColor: string;
   secondaryColor: string;
   createdAt: number;
+  formation?: Formation;
+  lineup?: TeamLineup;
+  /** Preço do ingresso definido pelo usuário (R$, 0–500). Sobrescreve o cálculo automático. */
+  ticketPrice?: number;
 }
 
 export type MatchEventType =
@@ -89,7 +101,15 @@ export interface FinanceEntry {
   id: string;
   saveId: string;
   year: number;
-  type: "annual_revenue" | "expense" | "transfer_in" | "transfer_out" | "prize";
+  type:
+    | "annual_revenue"
+    | "expense"
+    | "transfer_in"
+    | "transfer_out"
+    | "prize"
+    | "wages"
+    | "gate"
+    | "travel";
   description: string;
   amount: number;
   createdAt: number;
@@ -194,6 +214,10 @@ export interface Player {
   listed?: boolean;
   /** Number of upcoming matches the player must miss (red card / accumulated yellows). */
   suspensionGames?: number;
+  /** Salário anual em R$. */
+  salary: number;
+  /** Timestamp UTC do fim do contrato. */
+  contractUntil: number;
 }
 
 export const SEASON_START = Date.UTC(2026, 1, 1);

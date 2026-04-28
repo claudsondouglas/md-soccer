@@ -1,7 +1,9 @@
-import { Link, useOutletContext } from "react-router";
+import { Link, useNavigate, useOutletContext } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db, type Player, type PlayerPosition } from "~/lib/db";
 import { findLeague } from "~/lib/leagues";
+import { formatCompact } from "~/lib/finance";
+import { playerValue } from "~/lib/values";
 import { PlayerAvatar } from "~/components/player-avatar";
 import type { CarreiraOutletContext } from "./carreira.layout";
 import type { Route } from "./+types/carreira.$saveId.elenco.jogadores";
@@ -20,6 +22,7 @@ const POSITION_LABEL: Record<PlayerPosition, string> = {
 
 export default function SquadPlayersPage() {
   const { saveId, team } = useOutletContext<CarreiraOutletContext>();
+  const navigate = useNavigate();
 
   const players = useLiveQuery(
     async () =>
@@ -64,27 +67,22 @@ export default function SquadPlayersPage() {
                 <th className="text-left px-3 py-3 font-bold">Jogador</th>
                 <th className="text-right px-2 py-3 font-bold w-10">Idade</th>
                 <th className="text-right px-2 py-3 font-bold w-12">OVR</th>
-                <th className="text-right px-2 py-3 font-bold w-10">RIT</th>
-                <th className="text-right px-2 py-3 font-bold w-10">FIN</th>
-                <th className="text-right px-2 py-3 font-bold w-10">PAS</th>
-                <th className="text-right px-2 py-3 font-bold w-10">CON</th>
-                <th className="text-right px-2 py-3 font-bold w-10">DEF</th>
-                <th className="text-right px-2 py-3 font-bold w-10">FIS</th>
-                <th className="text-right px-3 py-3 font-bold w-10">GL</th>
+                <th className="text-right px-3 py-3 font-bold w-28">Salário</th>
+                <th className="text-right px-3 py-3 font-bold w-28">Valor</th>
               </tr>
             </thead>
             <tbody>
               {sortedPlayers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={11}
+                    colSpan={6}
                     className="px-3 py-8 text-center text-sm text-white/40"
                   >
                     Sem jogadores cadastrados.
                   </td>
                 </tr>
               ) : (
-                renderGrouped(sortedPlayers)
+                renderGrouped(sortedPlayers, saveId, navigate)
               )}
             </tbody>
           </table>
@@ -94,7 +92,11 @@ export default function SquadPlayersPage() {
   );
 }
 
-function renderGrouped(players: Player[]) {
+function renderGrouped(
+  players: Player[],
+  saveId: string,
+  navigate: ReturnType<typeof useNavigate>,
+) {
   const rows: React.ReactNode[] = [];
   let currentPos: PlayerPosition | null = null;
   for (const p of players) {
@@ -103,7 +105,7 @@ function renderGrouped(players: Player[]) {
       rows.push(
         <tr key={`group-${p.position}`} className="bg-black/30">
           <td
-            colSpan={11}
+            colSpan={6}
             className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50"
           >
             {POSITION_LABEL[p.position]}
@@ -111,32 +113,52 @@ function renderGrouped(players: Player[]) {
         </tr>,
       );
     }
-    rows.push(<PlayerRow key={p.id} player={p} />);
+    rows.push(<PlayerRow key={p.id} player={p} saveId={saveId} navigate={navigate} />);
   }
   return rows;
 }
 
-function PlayerRow({ player }: { player: Player }) {
+function PlayerRow({
+  player,
+  saveId,
+  navigate,
+}: {
+  player: Player;
+  saveId: string;
+  navigate: ReturnType<typeof useNavigate>;
+}) {
+  const href = `/carreira/${saveId}/jogador/${player.id}`;
   return (
-    <tr className="border-t border-white/5 hover:bg-white/5 transition">
+    <tr
+      className="border-t border-white/5 hover:bg-white/5 transition cursor-pointer"
+      onClick={() => navigate(href)}
+    >
       <td className="px-3 py-2.5">
         <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">
           {player.position}
         </span>
       </td>
       <td className="px-3 py-2.5 font-medium truncate">
-        <div className="flex items-center gap-2">
+        <Link
+          to={href}
+          className="flex items-center gap-2 hover:text-pink-300 transition"
+          onClick={(e) => e.stopPropagation()}
+        >
           <PlayerAvatar seed={player.id} size={28} />
-          <span className="truncate">{player.name}</span>
-          {player.nationality && (
-            <span
-              className="text-[9px] uppercase tracking-wider font-bold text-white/60 bg-white/10 border border-white/15 px-1.5 py-0.5 rounded shrink-0"
-              title={player.nationality}
-            >
-              {player.nationality}
-            </span>
-          )}
-        </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate">{player.name}</span>
+              {player.nationality && (
+                <span
+                  className="text-[9px] uppercase tracking-wider font-bold text-white/60 bg-white/10 border border-white/15 px-1.5 py-0.5 rounded shrink-0"
+                  title={player.nationality}
+                >
+                  {player.nationality}
+                </span>
+              )}
+            </div>
+          </div>
+        </Link>
       </td>
       <td className="text-right px-2 py-2.5 tabular-nums text-white/70">
         {player.age}
@@ -154,32 +176,28 @@ function PlayerRow({ player }: { player: Player }) {
           )}
         </div>
       </td>
-      <StatCell value={player.rit} />
-      <StatCell value={player.fin} />
-      <StatCell value={player.pas} />
-      <StatCell value={player.con} />
-      <StatCell value={player.def} />
-      <StatCell value={player.fis} />
-      <StatCell value={player.gl} last />
+      <td className="text-right px-3 py-2.5 tabular-nums">
+        {player.salary > 0 ? (
+          <div>
+            <div className="text-rose-300 font-bold">
+              {formatCompact(player.salary)}
+            </div>
+            {player.contractUntil > 0 && (
+              <div className="text-[10px] text-white/40">
+                até {new Date(player.contractUntil).getUTCFullYear()}
+              </div>
+            )}
+          </div>
+        ) : (
+          <span className="text-white/30">—</span>
+        )}
+      </td>
+      <td className="text-right px-3 py-2.5 tabular-nums">
+        <span className="text-emerald-300 font-bold">
+          {formatCompact(playerValue(player))}
+        </span>
+      </td>
     </tr>
-  );
-}
-
-function StatCell({ value, last }: { value: number; last?: boolean }) {
-  const color =
-    value >= 85
-      ? "text-emerald-400"
-      : value >= 70
-        ? "text-white"
-        : value >= 55
-          ? "text-white/70"
-          : "text-white/40";
-  return (
-    <td
-      className={`text-right ${last ? "px-3" : "px-2"} py-2.5 tabular-nums ${color}`}
-    >
-      {value}
-    </td>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { Player, PlayerPosition } from "./db";
+import { contractEndAt, expectedSalary } from "./salary";
 
 export type Nationality =
   | "BR"
@@ -782,8 +783,10 @@ export function generateSquad(input: {
   clubId: string;
   teamRating: number;
   country?: string;
+  /** Data atual do save — usada para calcular fim de contrato. */
+  currentDate: number;
 }): Player[] {
-  const { saveId, clubId, teamRating, country = "Brasil" } = input;
+  const { saveId, clubId, teamRating, country = "Brasil", currentDate } = input;
   const now = Date.now();
   const players: Player[] = [];
 
@@ -797,6 +800,7 @@ export function generateSquad(input: {
           country,
           position: slot.position,
           createdAt: now,
+          currentDate,
         }),
       );
     }
@@ -812,6 +816,7 @@ function makePlayer(input: {
   country: string;
   position: PlayerPosition;
   createdAt: number;
+  currentDate: number;
 }): Player {
   const overall = rollOverall(input.teamRating);
   const bias = STAT_BIAS[input.position];
@@ -819,7 +824,7 @@ function makePlayer(input: {
   const retirementAge = rollRetirementAge(age);
   const potential = rollPotential(overall, age, input.teamRating);
   const nationality = pickNationality(input.country);
-  return {
+  const player: Player = {
     id: crypto.randomUUID(),
     saveId: input.saveId,
     clubId: input.clubId,
@@ -838,7 +843,14 @@ function makePlayer(input: {
     retirementAge,
     potential,
     createdAt: input.createdAt,
+    salary: 0,
+    contractUntil: 0,
   };
+  player.salary = expectedSalary(player);
+  // Distribuição inicial: 1, 2, 3, 4 ou 5 anos restantes (uniforme).
+  const years = 1 + Math.floor(Math.random() * 5);
+  player.contractUntil = contractEndAt(input.currentDate, years);
+  return player;
 }
 
 /**

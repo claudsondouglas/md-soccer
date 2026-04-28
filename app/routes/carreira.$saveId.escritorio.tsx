@@ -168,8 +168,51 @@ export default function OfficeHub() {
             </div>
           )}
         </div>
+
+        <Link
+          to={`/carreira/${saveId}/escritorio/estadio`}
+          className="rounded-xl bg-gradient-to-br from-cyan-500/15 to-[#3d1d4a]/80 border border-cyan-500/20 hover:from-cyan-500/25 transition overflow-hidden group"
+        >
+          <div className="flex items-center justify-between px-4 pt-3 pb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-cyan-300 italic">
+              Estádio
+            </h2>
+            <span className="text-cyan-300/40 group-hover:text-cyan-200 group-hover:translate-x-1 transition">
+              →
+            </span>
+          </div>
+          <StadiumSummary
+            clubId={team.clubId}
+            ticketPrice={team.ticketPrice}
+          />
+        </Link>
       </div>
     </>
+  );
+}
+
+function StadiumSummary({
+  clubId,
+  ticketPrice,
+}: {
+  clubId: string;
+  ticketPrice?: number;
+}) {
+  const club = findClubAnywhere(clubId);
+  const capacity = club ? stadiumCapacity(club) : 20_000;
+  return (
+    <div className="px-4 pb-4">
+      <div className="text-3xl font-extrabold tabular-nums">
+        {formatFanCount(capacity)}
+      </div>
+      <div className="text-xs text-white/60 mt-0.5">capacidade</div>
+      <div className="text-xs text-white/70 mt-2">
+        Ingresso:{" "}
+        <span className="font-bold tabular-nums">
+          {ticketPrice != null ? `R$ ${ticketPrice}` : "automático"}
+        </span>
+      </div>
+    </div>
   );
 }
 

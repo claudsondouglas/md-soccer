@@ -8,6 +8,8 @@ export interface CompetitionContext {
   year: number;
   userClubId: string;
   currentDate: number;
+  /** IDs dos 18 participantes da Libertadores deste ano (quando aplicável). */
+  libertadoresClubIds?: string[];
 }
 
 export interface ClubPayment {

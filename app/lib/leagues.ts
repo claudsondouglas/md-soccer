@@ -149,6 +149,66 @@ const ARG_PRIMERA_SLOTS: KickoffSlot[] = [
   { dayOffset: 2, hour: 21, minute: 0 },
 ];
 
+const CHL_PRIMERA_SLOTS: KickoffSlot[] = [
+  { dayOffset: -1, hour: 18, minute: 30 },
+  { dayOffset: -1, hour: 20, minute: 30 },
+  { dayOffset: 0, hour: 15, minute: 0 },
+  { dayOffset: 0, hour: 17, minute: 30 },
+  { dayOffset: 0, hour: 20, minute: 0 },
+  { dayOffset: 1, hour: 12, minute: 30 },
+  { dayOffset: 1, hour: 15, minute: 0 },
+  { dayOffset: 1, hour: 17, minute: 30 },
+];
+
+const CHL_PRIMERA_PRIZES: number[] = [
+  45_000_000,
+  22_000_000,
+  16_000_000,
+  11_000_000,
+  8_000_000,
+  6_000_000,
+  4_500_000,
+  3_500_000,
+  2_800_000,
+  2_200_000,
+  1_700_000,
+  1_300_000,
+  1_000_000,
+  800_000,
+  600_000,
+  400_000,
+];
+
+const URU_PRIMERA_SLOTS: KickoffSlot[] = [
+  { dayOffset: -1, hour: 19, minute: 0 },
+  { dayOffset: -1, hour: 21, minute: 0 },
+  { dayOffset: 0, hour: 16, minute: 0 },
+  { dayOffset: 0, hour: 18, minute: 0 },
+  { dayOffset: 0, hour: 20, minute: 0 },
+  { dayOffset: 1, hour: 15, minute: 0 },
+  { dayOffset: 1, hour: 17, minute: 0 },
+  { dayOffset: 1, hour: 19, minute: 0 },
+];
+
+const URU_PRIMERA_PRIZES: number[] = [
+  40_000_000,
+  20_000_000,
+  15_000_000,
+  10_000_000,
+  7_000_000,
+  5_000_000,
+  4_000_000,
+  3_000_000,
+  2_500_000,
+  2_000_000,
+  1_500_000,
+  1_200_000,
+  900_000,
+  700_000,
+  500_000,
+  300_000,
+];
+
 const ARG_PRIMERA_PRIZES: number[] = [
   80_000_000,
   40_000_000,
@@ -939,7 +999,319 @@ export const LEAGUES: League[] = [
       },
     ],
   },
+  {
+    id: "uy-primera",
+    name: "Primera División Uruguai",
+    country: "Uruguai",
+    tier: 1,
+    relegationSlots: 0,
+    scheduleSlots: URU_PRIMERA_SLOTS,
+    positionPrizes: URU_PRIMERA_PRIZES,
+    clubs: [
+      {
+        id: "albion",
+        name: "Albion",
+        primaryColor: "#C8102E",
+        secondaryColor: "#FFFFFF",
+        rating: 0.2,
+        formation: "5-3-2",
+      },
+      {
+        id: "boston-river",
+        name: "Boston River",
+        primaryColor: "#C8102E",
+        secondaryColor: "#000000",
+        rating: 0.3,
+        formation: "4-4-2",
+      },
+      {
+        id: "central-espanol",
+        name: "Central Español",
+        primaryColor: "#C8102E",
+        secondaryColor: "#003DA5",
+        rating: 0.2,
+        formation: "5-3-2",
+      },
+      {
+        id: "cerro",
+        name: "Cerro",
+        primaryColor: "#003DA5",
+        secondaryColor: "#FFFFFF",
+        rating: 0.3,
+        formation: "4-4-2",
+      },
+      {
+        id: "cerro-largo",
+        name: "Cerro Largo",
+        primaryColor: "#009A44",
+        secondaryColor: "#000000",
+        rating: 0.35,
+        formation: "4-4-2",
+      },
+      {
+        id: "danubio",
+        name: "Danubio",
+        primaryColor: "#C8102E",
+        secondaryColor: "#000000",
+        rating: 0.4,
+        formation: "4-3-3",
+      },
+      {
+        id: "defensor-sporting",
+        name: "Defensor Sporting",
+        primaryColor: "#5B2C6F",
+        secondaryColor: "#FFFFFF",
+        rating: 0.45,
+        formation: "4-3-3",
+      },
+      {
+        id: "deportivo-maldonado",
+        name: "Deportivo Maldonado",
+        primaryColor: "#C8102E",
+        secondaryColor: "#FFFFFF",
+        rating: 0.3,
+        formation: "4-4-2",
+      },
+      {
+        id: "juventud",
+        name: "Juventud",
+        primaryColor: "#FFD500",
+        secondaryColor: "#000000",
+        rating: 0.3,
+        formation: "5-3-2",
+      },
+      {
+        id: "liverpool-uy",
+        name: "Liverpool",
+        primaryColor: "#003DA5",
+        secondaryColor: "#000000",
+        rating: 0.55,
+        formation: "4-3-3",
+      },
+      {
+        id: "city-torque",
+        name: "Montevideo City Torque",
+        primaryColor: "#6CABDD",
+        secondaryColor: "#FFFFFF",
+        rating: 0.5,
+        formation: "4-3-3",
+      },
+      {
+        id: "montevideo-wanderers",
+        name: "Montevideo Wanderers",
+        primaryColor: "#000000",
+        secondaryColor: "#FFFFFF",
+        rating: 0.4,
+        formation: "4-4-2",
+      },
+      {
+        id: "nacional-uy",
+        name: "Nacional",
+        primaryColor: "#FFFFFF",
+        secondaryColor: "#003DA5",
+        rating: 0.75,
+        formation: "4-3-3",
+      },
+      {
+        id: "penarol",
+        name: "Peñarol",
+        primaryColor: "#FFD500",
+        secondaryColor: "#000000",
+        rating: 0.75,
+        formation: "4-3-3",
+      },
+      {
+        id: "progreso",
+        name: "Progreso",
+        primaryColor: "#5B2C6F",
+        secondaryColor: "#C8102E",
+        rating: 0.25,
+        formation: "5-3-2",
+      },
+      {
+        id: "racing-uy",
+        name: "Racing",
+        primaryColor: "#009A44",
+        secondaryColor: "#FFFFFF",
+        rating: 0.3,
+        formation: "4-4-2",
+      },
+    ],
+  },
+  {
+    id: "cl-primera",
+    name: "Primera División Chile",
+    country: "Chile",
+    tier: 1,
+    relegationSlots: 0,
+    scheduleSlots: CHL_PRIMERA_SLOTS,
+    positionPrizes: CHL_PRIMERA_PRIZES,
+    clubs: [
+      {
+        id: "audax-italiano",
+        name: "Audax Italiano",
+        primaryColor: "#009A44",
+        secondaryColor: "#FFFFFF",
+        rating: 0.4,
+        formation: "4-3-3",
+      },
+      {
+        id: "cobresal",
+        name: "Cobresal",
+        primaryColor: "#FF6900",
+        secondaryColor: "#FFFFFF",
+        rating: 0.45,
+        formation: "4-4-2",
+      },
+      {
+        id: "colo-colo",
+        name: "Colo-Colo",
+        primaryColor: "#FFFFFF",
+        secondaryColor: "#000000",
+        rating: 0.75,
+        formation: "4-3-3",
+      },
+      {
+        id: "coquimbo-unido",
+        name: "Coquimbo Unido",
+        primaryColor: "#FFD500",
+        secondaryColor: "#000000",
+        rating: 0.35,
+        formation: "4-4-2",
+      },
+      {
+        id: "deportes-concepcion",
+        name: "Deportes Concepción",
+        primaryColor: "#5B2C6F",
+        secondaryColor: "#FFFFFF",
+        rating: 0.25,
+        formation: "5-3-2",
+      },
+      {
+        id: "deportes-la-serena",
+        name: "Deportes La Serena",
+        primaryColor: "#C8102E",
+        secondaryColor: "#FFD500",
+        rating: 0.3,
+        formation: "4-4-2",
+      },
+      {
+        id: "deportes-limache",
+        name: "Deportes Limache",
+        primaryColor: "#5B2C6F",
+        secondaryColor: "#FFFFFF",
+        rating: 0.25,
+        formation: "5-3-2",
+      },
+      {
+        id: "everton-cl",
+        name: "Everton",
+        primaryColor: "#FFD500",
+        secondaryColor: "#003DA5",
+        rating: 0.4,
+        formation: "4-4-2",
+      },
+      {
+        id: "huachipato",
+        name: "Huachipato",
+        primaryColor: "#000000",
+        secondaryColor: "#003DA5",
+        rating: 0.45,
+        formation: "4-3-3",
+      },
+      {
+        id: "nublense",
+        name: "Ñublense",
+        primaryColor: "#C8102E",
+        secondaryColor: "#003DA5",
+        rating: 0.35,
+        formation: "4-4-2",
+      },
+      {
+        id: "ohiggins",
+        name: "O'Higgins",
+        primaryColor: "#75AADB",
+        secondaryColor: "#FFFFFF",
+        rating: 0.4,
+        formation: "4-3-3",
+      },
+      {
+        id: "palestino",
+        name: "Palestino",
+        primaryColor: "#009A44",
+        secondaryColor: "#C8102E",
+        rating: 0.4,
+        formation: "4-3-3",
+      },
+      {
+        id: "union-la-calera",
+        name: "Unión La Calera",
+        primaryColor: "#C8102E",
+        secondaryColor: "#000000",
+        rating: 0.35,
+        formation: "4-4-2",
+      },
+      {
+        id: "universidad-catolica",
+        name: "Universidad Católica",
+        primaryColor: "#FFFFFF",
+        secondaryColor: "#003DA5",
+        rating: 0.7,
+        formation: "4-3-3",
+      },
+      {
+        id: "universidad-de-chile",
+        name: "Universidad de Chile",
+        primaryColor: "#003DA5",
+        secondaryColor: "#FFFFFF",
+        rating: 0.7,
+        formation: "4-3-3",
+      },
+      {
+        id: "universidad-de-concepcion",
+        name: "Universidad de Concepción",
+        primaryColor: "#FFD500",
+        secondaryColor: "#003DA5",
+        rating: 0.3,
+        formation: "5-3-2",
+      },
+    ],
+  },
+  {
+    // Liga continental virtual — sem clubes próprios. Os 18 participantes
+    // saem em tempo real do tier-1 de cada país (libertadoresParticipants()).
+    id: "libertadores",
+    name: "Libertadores",
+    country: "Continental",
+    tier: 1,
+    relegationSlots: 0,
+    scheduleSlots: [],
+    positionPrizes: [],
+    clubs: [],
+  },
 ];
+
+export const LIBERTADORES_LEAGUE_ID = "libertadores";
+
+/** Distribuição de vagas por país. Soma 18. */
+export const LIBERTADORES_SLOTS_BY_COUNTRY: Record<string, number> = {
+  Brasil: 6,
+  Argentina: 6,
+  Uruguai: 3,
+  Chile: 3,
+};
+
+/** IDs dos 18 participantes — top N por rating do tier-1 de cada país. */
+export function libertadoresParticipants(): string[] {
+  const out: string[] = [];
+  for (const [country, slots] of Object.entries(LIBERTADORES_SLOTS_BY_COUNTRY)) {
+    const tier1 = LEAGUES.find((l) => l.country === country && l.tier === 1);
+    if (!tier1) continue;
+    const sorted = [...tier1.clubs].sort((a, b) => b.rating - a.rating);
+    out.push(...sorted.slice(0, slots).map((c) => c.id));
+  }
+  return out;
+}
 
 export function findLeague(leagueId: string): League | undefined {
   return LEAGUES.find((l) => l.id === leagueId);
