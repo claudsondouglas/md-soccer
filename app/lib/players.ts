@@ -1,4 +1,10 @@
 import type { Player, PlayerPosition } from "./db";
+import {
+  rollInjuryProneness,
+  rollPhysique,
+  rollRecoverySpeed,
+  rollStamina,
+} from "./injuries";
 import { contractEndAt, expectedSalary } from "./salary";
 
 export type Nationality =
@@ -824,6 +830,7 @@ function makePlayer(input: {
   const retirementAge = rollRetirementAge(age);
   const potential = rollPotential(overall, age, input.teamRating);
   const nationality = pickNationality(input.country);
+  const physique = rollPhysique();
   const player: Player = {
     id: crypto.randomUUID(),
     saveId: input.saveId,
@@ -845,6 +852,14 @@ function makePlayer(input: {
     createdAt: input.createdAt,
     salary: 0,
     contractUntil: 0,
+    physique,
+    injuryProneness: rollInjuryProneness(physique),
+    recoverySpeed: rollRecoverySpeed(physique),
+    stamina: rollStamina(overall),
+    condition: 100,
+    injury: null,
+    fatigueLoad: 0,
+    injuriesThisSeason: 0,
   };
   player.salary = expectedSalary(player);
   // Distribuição inicial: 1, 2, 3, 4 ou 5 anos restantes (uniforme).

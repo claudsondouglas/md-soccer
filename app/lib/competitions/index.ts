@@ -16,7 +16,12 @@ export {
   LibertadoresCompetition,
 } from "./libertadores";
 
-export { CUP_FINAL_ROUND, CUP_ROUNDS, cupRoundLabel } from "./cup";
+export {
+  CUP_FINAL_ROUND,
+  CUP_ROUNDS,
+  cupNameForCountry,
+  cupRoundLabel,
+} from "./cup";
 export type {
   ClubPayment,
   CompetitionContext,

@@ -17,8 +17,10 @@ export async function applyPlayerDevelopment(saveId: string): Promise<void> {
   const matches = await db.matches.where({ saveId }).toArray();
   const stats = computeSeasonStats(matches);
   const players = await db.players.where({ saveId }).toArray();
+  const updated: Player[] = [];
 
   for (const p of players) {
+    if (p.category && p.category !== "pro") continue;
     const ceiling = p.potential ?? Math.min(99, p.overall + 4);
     if (p.overall >= ceiling) continue;
 
@@ -31,12 +33,10 @@ export async function applyPlayerDevelopment(saveId: string): Promise<void> {
 
     const ageFactor = ageGrowthFactor(p.age);
     const formFactor = formGrowthFactor(avgRating);
-    const teamFactor = 0.7 + teamRating * 0.6; // 0.7 worst club → 1.3 best
-    const minutesFactor = matchesPlayed === 0 ? 0.4 : 1; // bench warmers grow less
+    const teamFactor = 0.7 + teamRating * 0.6;
+    const minutesFactor = matchesPlayed === 0 ? 0.4 : 1;
 
-    // Expected growth in overall points per season.
     let growth = ageFactor * formFactor * teamFactor * minutesFactor;
-    // Add small randomness so not every player on the same form grows the same.
     growth *= 0.8 + Math.random() * 0.4;
 
     const intGrowth = Math.max(0, Math.round(growth));
@@ -46,15 +46,17 @@ export async function applyPlayerDevelopment(saveId: string): Promise<void> {
     const realGrowth = newOverall - p.overall;
     if (realGrowth === 0) continue;
 
-    const update: Partial<Player> = { overall: newOverall };
+    const next: Player = { ...p, overall: newOverall };
     for (const key of STAT_KEYS) {
       const cur = p[key];
-      // Each underlying stat goes up by ~growth, with a tiny per-stat jitter.
       const bump = realGrowth + (Math.random() < 0.5 ? 0 : 1) - (Math.random() < 0.3 ? 1 : 0);
-      const next = Math.min(99, Math.max(20, cur + Math.max(0, bump)));
-      update[key] = next;
+      next[key] = Math.min(99, Math.max(20, cur + Math.max(0, bump)));
     }
-    await db.players.update(p.id, update);
+    updated.push(next);
+  }
+
+  if (updated.length > 0) {
+    await db.players.bulkPut(updated);
   }
 }
 

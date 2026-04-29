@@ -53,6 +53,9 @@ export default function OfficeHub() {
   const league = findLeague(team.leagueId);
   const recent = notifications.slice(0, 3);
   const unread = notifications.filter((n) => !n.read).length;
+  const pendingActions = notifications.filter(
+    (n) => n.requiresAction && !n.actionResolved,
+  ).length;
 
   return (
     <>
@@ -97,6 +100,11 @@ export default function OfficeHub() {
               Notificações
             </h2>
             <div className="flex items-center gap-2">
+              {pendingActions > 0 && (
+                <span className="text-[10px] font-bold tabular-nums bg-amber-400 text-black px-1.5 py-0.5 rounded">
+                  {pendingActions} ação
+                </span>
+              )}
               {unread > 0 && (
                 <span className="text-[10px] font-bold tabular-nums bg-pink-500 text-white px-1.5 py-0.5 rounded">
                   {unread}
@@ -168,6 +176,21 @@ export default function OfficeHub() {
             </div>
           )}
         </div>
+
+        <Link
+          to={`/carreira/${saveId}/escritorio/olheiros`}
+          className="rounded-xl bg-gradient-to-br from-violet-500/15 to-[#3d1d4a]/80 border border-violet-500/20 hover:from-violet-500/25 transition overflow-hidden group"
+        >
+          <div className="flex items-center justify-between px-4 pt-3 pb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300 italic">
+              Olheiros
+            </h2>
+            <span className="text-violet-300/40 group-hover:text-violet-200 group-hover:translate-x-1 transition">
+              →
+            </span>
+          </div>
+          <ScoutsSummary saveId={saveId} clubId={team.clubId} />
+        </Link>
 
         <Link
           to={`/carreira/${saveId}/escritorio/estadio`}
@@ -389,9 +412,51 @@ function formatFanCount(n: number): string {
   return n.toString();
 }
 
+function ScoutsSummary({
+  saveId,
+  clubId,
+}: {
+  saveId: string;
+  clubId: string;
+}) {
+  const scouts = useLiveQuery(
+    async () => {
+      if (!hasTable("scouts")) return [];
+      try {
+        return await db.scouts
+          .where("[saveId+clubId]")
+          .equals([saveId, clubId])
+          .toArray();
+      } catch {
+        return [];
+      }
+    },
+    [saveId, clubId],
+    [],
+  );
+  const onMission = scouts.filter((s) => s.status === "on_mission").length;
+  const totalSalary = scouts.reduce((s, x) => s + x.salary, 0);
+  return (
+    <div className="px-4 pb-4">
+      <div className="text-3xl font-extrabold tabular-nums">
+        {scouts.length}
+      </div>
+      <div className="text-xs text-white/60 mt-0.5">
+        olheiros · {formatCompact(totalSalary)}/mês
+      </div>
+      {onMission > 0 && (
+        <div className="text-[10px] text-amber-300 mt-2 uppercase tracking-wider">
+          {onMission} em missão
+        </div>
+      )}
+    </div>
+  );
+}
+
 function dotColor(type: NotificationType) {
   if (type === "draw") return "bg-amber-400";
   if (type === "transfer") return "bg-emerald-400";
   if (type === "match") return "bg-pink-400";
+  if (type === "sponsor_offer") return "bg-sky-400";
   return "bg-white/40";
 }

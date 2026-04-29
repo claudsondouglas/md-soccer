@@ -4,6 +4,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import {
   db,
   hasTable,
+  type Notification,
   type SponsorOffer,
   type Sponsorship,
   type SponsorSlot,
@@ -11,9 +12,8 @@ import {
 import { formatCompact } from "~/lib/finance";
 import {
   ALL_SLOTS,
-  acceptSponsorOffer,
-  declineSponsorOffer,
   isContractActive,
+  searchSponsorOffers,
   SLOT_CATEGORY_HINT,
   SLOT_LABEL,
   TIER_COLOR,
@@ -83,23 +83,40 @@ export default function PatrociniosPage() {
     offersBySlot.set(o.slot, list);
   }
 
-  async function onAccept(offer: SponsorOffer) {
-    setBusyId(offer.id);
-    setFeedback(null);
-    await acceptSponsorOffer(offer.id);
-    setBusyId(null);
-    setFeedback(
-      `Contrato assinado com ${offer.brandName} por ${offer.durationYears} ano${
-        offer.durationYears > 1 ? "s" : ""
-      } · ${formatCompact(offer.annualValue)}/ano`,
-    );
+  // Mapeia offerId → notificationId para linkar cada oferta à sua carta.
+  const offerNotifications = useLiveQuery(
+    async () => {
+      if (!hasTable("notifications")) return [];
+      return db.notifications
+        .where({ saveId })
+        .filter((n) => n.type === "sponsor_offer" && !!n.offerId)
+        .toArray();
+    },
+    [saveId],
+    [] as Notification[],
+  );
+  const notificationByOfferId = new Map<string, string>();
+  for (const n of offerNotifications) {
+    if (n.offerId) notificationByOfferId.set(n.offerId, n.id);
   }
 
-  async function onDecline(offer: SponsorOffer) {
-    setBusyId(offer.id);
+  async function onSearch(slot: SponsorSlot) {
+    const key = `search-${slot}`;
+    setBusyId(key);
     setFeedback(null);
-    await declineSponsorOffer(offer.id);
+    const count = await searchSponsorOffers({
+      saveId,
+      clubId: team.clubId,
+      slot,
+      currentDate: save.currentDate,
+      year: currentYear,
+    });
     setBusyId(null);
+    setFeedback(
+      count > 0
+        ? `Você procurou e ${count} marca${count > 1 ? "s" : ""} respondeu (ofertas abaixo do mercado)`
+        : "Nenhuma marca topou conversar agora.",
+    );
   }
 
   return (
@@ -160,28 +177,76 @@ export default function PatrociniosPage() {
                   currentYear={currentYear}
                 />
               ) : (
-                <div className="px-4 py-3 text-xs text-white/50">
-                  Slot livre · sem contrato ativo.
+                <div className="px-4 py-3 text-xs text-white/50 flex items-center justify-between gap-2">
+                  <span>Slot livre · sem contrato ativo.</span>
+                  {slotOffers.length === 0 && (
+                    <button
+                      type="button"
+                      disabled={busyId === `search-${slot}`}
+                      onClick={() => void onSearch(slot)}
+                      className="px-3 py-1 rounded-md bg-white/10 hover:bg-white/15 disabled:opacity-30 text-[10px] font-bold uppercase tracking-wider transition"
+                    >
+                      Procurar
+                    </button>
+                  )}
                 </div>
               )}
 
               {slotOffers.length > 0 && (
                 <div className="px-4 pb-4 pt-2 border-t border-white/5 bg-black/15 flex flex-col gap-2">
-                  <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
-                    {slotOffers.length} oferta
-                    {slotOffers.length === 1 ? "" : "s"} pendente
-                    {slotOffers.length === 1 ? "" : "s"}
+                  <div className="flex items-center justify-between">
+                    <div className="text-[10px] uppercase tracking-wider text-amber-300 font-bold">
+                      {slotOffers.length} oferta
+                      {slotOffers.length === 1 ? "" : "s"} pendente
+                      {slotOffers.length === 1 ? "" : "s"}
+                    </div>
+                    {!contract && (
+                      <button
+                        type="button"
+                        disabled={busyId === `search-${slot}`}
+                        onClick={() => void onSearch(slot)}
+                        className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-white/15 disabled:opacity-30 text-[10px] font-bold uppercase tracking-wider transition"
+                      >
+                        + Procurar
+                      </button>
+                    )}
                   </div>
                   {slotOffers.map((o) => {
-                    const busy = busyId === o.id;
+                    const daysLeft =
+                      o.expiresAt != null
+                        ? Math.max(
+                            0,
+                            Math.ceil(
+                              (o.expiresAt - save.currentDate) /
+                                (24 * 60 * 60 * 1000),
+                            ),
+                          )
+                        : null;
+                    const notifId = notificationByOfferId.get(o.id);
+                    const cartaHref = notifId
+                      ? `/carreira/${saveId}/escritorio/notificacoes/${notifId}`
+                      : `/carreira/${saveId}/escritorio/notificacoes`;
                     return (
-                      <div
+                      <Link
                         key={o.id}
-                        className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 flex items-center gap-3"
+                        to={cartaHref}
+                        className="rounded-lg bg-white/5 border border-white/10 px-3 py-2 flex items-center gap-3 hover:bg-white/10 transition"
                       >
                         <div className="flex-1 min-w-0">
-                          <div className="font-bold text-sm truncate">
-                            {o.brandName}
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-bold text-sm truncate">
+                              {o.brandName}
+                            </span>
+                            {o.isRenewal && (
+                              <span className="text-[9px] uppercase tracking-wider text-emerald-200 px-1 rounded bg-emerald-500/20 shrink-0">
+                                Renovação
+                              </span>
+                            )}
+                            {o.searched && (
+                              <span className="text-[9px] uppercase tracking-wider text-white/50 px-1 rounded bg-white/10 shrink-0">
+                                Procurado
+                              </span>
+                            )}
                           </div>
                           <div
                             className={`text-[10px] uppercase tracking-wider ${TIER_COLOR[o.tier]}`}
@@ -193,26 +258,18 @@ export default function PatrociniosPage() {
                             {o.durationYears} ano
                             {o.durationYears > 1 ? "s" : ""}
                           </div>
+                          {daysLeft != null && (
+                            <div className="text-[10px] text-white/40 mt-0.5">
+                              {daysLeft === 0
+                                ? "Expira hoje"
+                                : `Expira em ${daysLeft} dia${daysLeft === 1 ? "" : "s"}`}
+                            </div>
+                          )}
                         </div>
-                        <div className="flex flex-col gap-1">
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void onAccept(o)}
-                            className="px-3 py-1 rounded-md bg-pink-500 hover:bg-pink-400 disabled:opacity-30 text-xs font-bold uppercase tracking-wider transition"
-                          >
-                            Assinar
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void onDecline(o)}
-                            className="px-3 py-1 rounded-md bg-white/10 hover:bg-white/15 disabled:opacity-30 text-xs font-bold uppercase tracking-wider transition"
-                          >
-                            Recusar
-                          </button>
-                        </div>
-                      </div>
+                        <span className="text-[10px] uppercase tracking-wider text-pink-300 font-bold">
+                          Ver carta →
+                        </span>
+                      </Link>
                     );
                   })}
                 </div>

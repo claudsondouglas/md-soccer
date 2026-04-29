@@ -21,15 +21,19 @@ const ONE_DAY = 24 * 60 * 60 * 1000;
 interface LibRoundDef {
   round: number;
   label: string;
-  weekOffset: number;
+  /**
+   * Semanas de cada perna do confronto. Rodadas eliminatórias têm dois
+   * jogos (ida e volta); a final tem apenas um.
+   */
+  legWeeks: number[];
 }
 
 const LIB_ROUNDS: LibRoundDef[] = [
-  { round: 1, label: "Pré-eliminatória", weekOffset: 4 },
-  { round: 2, label: "Oitavas", weekOffset: 10 },
-  { round: 3, label: "Quartas", weekOffset: 17 },
-  { round: 4, label: "Semifinais", weekOffset: 25 },
-  { round: 5, label: "Final", weekOffset: 33 },
+  { round: 1, label: "Pré-eliminatória", legWeeks: [3, 5] },
+  { round: 2, label: "Oitavas", legWeeks: [9, 11] },
+  { round: 3, label: "Quartas", legWeeks: [16, 18] },
+  { round: 4, label: "Semifinais", legWeeks: [24, 26] },
+  { round: 5, label: "Final", legWeeks: [32] },
 ];
 
 const LIB_FINAL_ROUND = 5;
@@ -95,51 +99,84 @@ function buildRoundMatches(input: {
   const def = findRoundDef(input.round);
   if (!def) return [];
   const matches: Match[] = [];
-  const total = input.pairs.length;
-  input.pairs.forEach((pair, idx) => {
-    const { date, kickoffMinutes } = libKickoff(
-      input.year,
-      def.weekOffset,
-      idx,
-      total,
-    );
-    matches.push({
-      id: crypto.randomUUID(),
-      saveId: input.saveId,
-      leagueId: LIBERTADORES_LEAGUE_ID,
-      round: input.round,
-      date,
-      kickoffMinutes,
-      homeClubId: pair.home,
-      awayClubId: pair.away,
-      homeScore: null,
-      awayScore: null,
-      played: false,
-      competition: "cup",
-      cupRound: input.round,
-      cupRoundLabel: def.label,
-      cupLeg: 1,
+  const totalPerLeg = input.pairs.length;
+  for (let leg = 1; leg <= def.legWeeks.length; leg++) {
+    const weekOffset = def.legWeeks[leg - 1];
+    input.pairs.forEach((pair, idx) => {
+      const { date, kickoffMinutes } = libKickoff(
+        input.year,
+        weekOffset,
+        idx,
+        totalPerLeg,
+      );
+      // Inverte o mando na volta para garantir ida-e-volta.
+      const homeId = leg === 1 ? pair.home : pair.away;
+      const awayId = leg === 1 ? pair.away : pair.home;
+      matches.push({
+        id: crypto.randomUUID(),
+        saveId: input.saveId,
+        leagueId: LIBERTADORES_LEAGUE_ID,
+        round: input.round,
+        date,
+        kickoffMinutes,
+        homeClubId: homeId,
+        awayClubId: awayId,
+        homeScore: null,
+        awayScore: null,
+        played: false,
+        competition: "cup",
+        cupRound: input.round,
+        cupRoundLabel: def.label,
+        cupLeg: leg,
+      });
     });
-  });
+  }
   return matches;
 }
 
-interface ResolvedTie {
+function pairKey(homeId: string, awayId: string): string {
+  return [homeId, awayId].sort().join("|");
+}
+
+interface ResolvedPair {
+  clubA: string;
+  clubB: string;
   winnerId: string;
   loserId: string;
 }
 
-function resolveTies(roundMatches: Match[]): ResolvedTie[] {
-  const out: ResolvedTie[] = [];
+function resolvePairs(roundMatches: Match[]): ResolvedPair[] {
+  const grouped = new Map<string, Match[]>();
   for (const m of roundMatches) {
-    if (m.homeScore == null || m.awayScore == null) continue;
+    const key = pairKey(m.homeClubId, m.awayClubId);
+    const arr = grouped.get(key) ?? [];
+    arr.push(m);
+    grouped.set(key, arr);
+  }
+  const out: ResolvedPair[] = [];
+  for (const ms of grouped.values()) {
+    if (ms.length === 0) continue;
+    const first = ms[0];
+    const clubA = first.homeClubId;
+    const clubB = first.awayClubId;
+    let totalA = 0;
+    let totalB = 0;
+    for (const m of ms) {
+      if (m.homeScore == null || m.awayScore == null) continue;
+      if (m.homeClubId === clubA) {
+        totalA += m.homeScore;
+        totalB += m.awayScore;
+      } else {
+        totalA += m.awayScore;
+        totalB += m.homeScore;
+      }
+    }
     let winnerId: string;
-    if (m.homeScore > m.awayScore) winnerId = m.homeClubId;
-    else if (m.awayScore > m.homeScore) winnerId = m.awayClubId;
-    else winnerId = Math.random() < 0.5 ? m.homeClubId : m.awayClubId;
-    const loserId =
-      winnerId === m.homeClubId ? m.awayClubId : m.homeClubId;
-    out.push({ winnerId, loserId });
+    if (totalA > totalB) winnerId = clubA;
+    else if (totalB > totalA) winnerId = clubB;
+    else winnerId = Math.random() < 0.5 ? clubA : clubB;
+    const loserId = winnerId === clubA ? clubB : clubA;
+    out.push({ clubA, clubB, winnerId, loserId });
   }
   return out;
 }
@@ -248,7 +285,7 @@ export class LibertadoresCompetition implements CompetitionStrategy {
       const nextDrawn = byRound.has(round + 1);
       if (!isFinal && nextDrawn) continue;
 
-      const ties = resolveTies(roundMatches);
+      const ties = resolvePairs(roundMatches);
       const winners: string[] = [];
 
       for (const t of ties) {

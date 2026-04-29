@@ -1,9 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CUP_ROUNDS, CUP_FINAL_ROUND } from "~/lib/competitions";
+import {
+  CUP_ROUNDS,
+  CUP_FINAL_ROUND,
+  cupNameForCountry,
+} from "~/lib/competitions";
 import { db, type Match } from "~/lib/db";
-import { findClub, findClubAnywhere } from "~/lib/leagues";
+import { findClub, findClubAnywhere, findLeague } from "~/lib/leagues";
 import { formatKickoff } from "~/lib/format";
 import type { CarreiraOutletContext } from "./carreira.layout";
 import type { Route } from "./+types/carreira.$saveId.copa";
@@ -112,11 +116,19 @@ export default function CupPage() {
     async () =>
       db.matches
         .where({ saveId })
-        .filter((m) => m.competition === "cup")
+        .filter(
+          (m) =>
+            m.competition === "cup" && m.leagueId === team.leagueId,
+        )
         .toArray(),
-    [saveId],
+    [saveId, team.leagueId],
     [] as Match[],
   );
+
+  const userLeague = findLeague(team.leagueId);
+  const cupName = userLeague
+    ? cupNameForCountry(userLeague.country)
+    : "Copa";
 
   const availableRounds = useMemo(() => {
     const set = new Set<number>();
@@ -158,7 +170,7 @@ export default function CupPage() {
 
       <header>
         <h1 className="text-2xl font-extrabold italic tracking-tight uppercase">
-          Copa do Brasil
+          {cupName}
         </h1>
         <p className="text-sm text-white/60 mt-1">
           Mata-mata · {availableRounds.length} de {CUP_ROUNDS.length} rodadas

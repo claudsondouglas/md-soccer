@@ -53,16 +53,22 @@ export default function SaveDashboard() {
   const advance = useGame((s) => s.advance);
 
   const [animating, setAnimating] = useState(false);
+  const [blockedActions, setBlockedActions] = useState<number | null>(null);
   const location = useLocation();
   const autoAdvancedKeyRef = useRef<string | null>(null);
 
   async function handleAdvance() {
     if (animating) return;
     setAnimating(true);
+    setBlockedActions(null);
     let matchToOpen: string | null = null;
     for (let i = 0; i < 30; i++) {
       const result = await advance();
       await new Promise<void>((r) => setTimeout(r, 220));
+      if (result.kind === "blocked") {
+        setBlockedActions(result.pendingActions ?? 1);
+        break;
+      }
       if (result.kind === "seasonEnd") break;
       if (result.kind === "matchDayReached") break;
       if (result.kind === "matchesPlayed") {
@@ -235,6 +241,20 @@ export default function SaveDashboard() {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {blockedActions != null && (
+        <div className="lg:col-span-2 rounded-lg bg-amber-500/15 border border-amber-500/30 px-3 py-2 text-sm text-amber-100 flex items-center justify-between gap-2">
+          <span>
+            {blockedActions} carta{blockedActions === 1 ? "" : "s"} aguardando
+            resposta · o calendário fica travado até você decidir.
+          </span>
+          <Link
+            to={`/carreira/${saveId}/escritorio/notificacoes`}
+            className="px-3 py-1 rounded-md bg-amber-400 text-black text-xs font-bold uppercase tracking-wider"
+          >
+            Abrir caixa
+          </Link>
+        </div>
+      )}
       <div className="flex flex-col gap-4">
         {seasonEnded && myStanding && myPosition && league ? (
           <SeasonRecap

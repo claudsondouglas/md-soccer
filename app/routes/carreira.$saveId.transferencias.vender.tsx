@@ -45,6 +45,7 @@ export default function SellPage() {
       db.players
         .where("[saveId+clubId]")
         .equals([saveId, team.clubId])
+        .filter((p) => !p.category || p.category === "pro")
         .toArray(),
     [saveId, team.clubId],
     [] as Player[],

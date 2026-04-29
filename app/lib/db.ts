@@ -15,6 +15,8 @@ export interface Save {
   createdAt: number;
   updatedAt: number;
   midSeasonAiYear?: number;
+  /** Última data UTC em que rodou um pregão de transferências da IA. */
+  lastAiTransferDate?: number;
 }
 
 export interface Team {
@@ -85,7 +87,13 @@ export interface Match {
   capacity?: number;
 }
 
-export type NotificationType = "transfer" | "draw" | "match" | "system";
+export type NotificationType =
+  | "transfer"
+  | "draw"
+  | "match"
+  | "system"
+  | "sponsor_offer"
+  | "transfer_offer";
 
 export interface Notification {
   id: string;
@@ -95,6 +103,14 @@ export interface Notification {
   title: string;
   body?: string;
   read?: boolean;
+  /** Quando true, o calendário fica travado até o usuário responder. */
+  requiresAction?: boolean;
+  /** Marcado true quando o usuário toma uma decisão sobre a ação. */
+  actionResolved?: boolean;
+  /** Rota interna para resolver a ação (ex.: página de patrocínios). */
+  actionLink?: string;
+  /** Quando aplicável, vincula a uma oferta de patrocínio específica. */
+  offerId?: string;
 }
 
 export interface FinanceEntry {
@@ -133,6 +149,77 @@ export interface Transfer {
   amount: number;
 }
 
+/**
+ * Proposta de compra feita pela IA ao clube do usuário. O usuário decide
+ * via carta (notificação) se aceita, recusa ou deixa expirar.
+ */
+export interface TransferOffer {
+  id: string;
+  saveId: string;
+  date: number;
+  expiresAt: number;
+  playerId: string;
+  playerName: string;
+  fromClubId: string;
+  toClubId: string;
+  amount: number;
+  salary: number;
+  durationYears: number;
+}
+
+export type ScoutKnowledge = 0 | 1 | 2 | 3;
+
+export interface ScoutReport {
+  id: string;
+  saveId: string;
+  /** Quem tem o relatório. */
+  clubId: string;
+  playerId: string;
+  knowledgeLevel: ScoutKnowledge;
+  /** OVR percebido (com ruído). Igual ao real apenas no nível 3. */
+  perceivedOverall?: number;
+  /** Potential percebido (com ruído). Igual ao real apenas no nível 3. */
+  perceivedPotential?: number;
+  lastUpdated: number;
+}
+
+export interface Scout {
+  id: string;
+  saveId: string;
+  clubId: string;
+  name: string;
+  age: number;
+  /** Qualidade técnica do olho (1-100). */
+  ability: number;
+  /** Sobe com missões concluídas (1-100). */
+  experience: number;
+  /** Folha mensal em R$. */
+  salary: number;
+  contractUntil: number;
+  status: "idle" | "on_mission";
+  /** id da missão ativa quando status === "on_mission". */
+  currentMissionId?: string;
+}
+
+export type ScoutMissionType = "region";
+
+export interface ScoutMission {
+  id: string;
+  saveId: string;
+  scoutId: string;
+  clubId: string;
+  type: ScoutMissionType;
+  /** Para 'region': nome do país (ex.: "Argentina"). */
+  target: string;
+  startedAt: number;
+  endsAt: number;
+  status: "in_progress" | "completed";
+  /** Resultados: ids de jogadores descobertos. Preenchido ao completar. */
+  resultPlayerIds?: string[];
+  /** Custo da missão (viagem) em R$. */
+  cost: number;
+}
+
 export interface LeagueComposition {
   id: string;
   saveId: string;
@@ -150,6 +237,23 @@ export interface ClubFans {
   trophy: number;
   /** Modinha: voláteis, seguem a fase do clube. */
   bandwagon: number;
+}
+
+export type CompetitionId = "league" | "cup" | "libertadores";
+
+export interface CompetitionEnrollment {
+  id: string;
+  saveId: string;
+  clubId: string;
+  competitionId: CompetitionId;
+  /**
+   * Liga onde a competição é disputada. Copa nacional usa o id da liga do
+   * clube; Libertadores usa LIBERTADORES_LEAGUE_ID.
+   */
+  leagueId: string;
+  year: number;
+  name: string;
+  createdAt: number;
 }
 
 export type SponsorSlot =
@@ -187,9 +291,31 @@ export interface SponsorOffer {
   durationYears: number;
   /** Year the offer was generated; expires automatically next season. */
   yearOffered: number;
+  /** Timestamp UTC: a partir desta data a oferta expira. */
+  expiresAt?: number;
+  /** True quando o usuário gerou a oferta procurando ativamente. */
+  searched?: boolean;
+  /** True quando é uma proposta de renovação do antigo patrocinador. */
+  isRenewal?: boolean;
 }
 
 export type PlayerPosition = "GK" | "DF" | "MF" | "FW";
+
+export type PlayerCategory = "sub15" | "sub17" | "sub20" | "pro";
+
+export type Physique = "fragil" | "normal" | "resistente" | "durao";
+
+export type InjuryType = "fadiga" | "contusao" | "grave" | "cronica";
+
+export interface InjuryState {
+  type: InjuryType;
+  /** Duração total sorteada (em dias) — fica fixa pra exibir progresso. */
+  severity: number;
+  /** Dias restantes de afastamento. */
+  daysRemaining: number;
+  /** Timestamp UTC em que ocorreu. */
+  occurredAt: number;
+}
 
 export interface Player {
   id: string;
@@ -218,6 +344,29 @@ export interface Player {
   salary: number;
   /** Timestamp UTC do fim do contrato. */
   contractUntil: number;
+  /**
+   * Categoria. Ausente equivale a "pro" — opcional pra compatibilidade com
+   * saves anteriores ao sistema de base.
+   */
+  category?: PlayerCategory;
+  /** Multiplicador 0.5..1.5 sobre a fórmula de evolução das categorias. */
+  growthRate?: number;
+  /** Arquétipo físico: fixo no nascimento. Default 'normal' quando ausente. */
+  physique?: Physique;
+  /** 0.5..1.5: multiplicador da chance de lesão. */
+  injuryProneness?: number;
+  /** 0.7..1.3: multiplicador da velocidade de recuperação de lesão. */
+  recoverySpeed?: number;
+  /** 0..100: fôlego permanente (separado do estado diário `condition`). */
+  stamina?: number;
+  /** 0..100: estado dinâmico de frescor. Default 100. */
+  condition?: number;
+  /** Lesão atual (ou null/undefined quando saudável). */
+  injury?: InjuryState | null;
+  /** Acumulador de carga aguda dos últimos dias — feeds risco de lesão. */
+  fatigueLoad?: number;
+  /** Quantas lesões o jogador teve nesta temporada (memória pra crônica). */
+  injuriesThisSeason?: number;
 }
 
 export const SEASON_START = Date.UTC(2026, 1, 1);
@@ -235,6 +384,11 @@ export const db = new Dexie("soccer") as Dexie & {
   clubFans: EntityTable<ClubFans, "id">;
   sponsorships: EntityTable<Sponsorship, "id">;
   sponsorOffers: EntityTable<SponsorOffer, "id">;
+  enrollments: EntityTable<CompetitionEnrollment, "id">;
+  transferOffers: EntityTable<TransferOffer, "id">;
+  scouts: EntityTable<Scout, "id">;
+  scoutReports: EntityTable<ScoutReport, "id">;
+  scoutMissions: EntityTable<ScoutMission, "id">;
 };
 
 db.version(1).stores({
@@ -338,6 +492,63 @@ db.version(10).stores({
   clubFans: "id, saveId, [saveId+clubId]",
   sponsorships: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
   sponsorOffers: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+});
+
+db.version(11).stores({
+  saves: "id, name, updatedAt",
+  teams: "id, saveId, leagueId, clubId",
+  matches: "id, saveId, [saveId+date], [saveId+round]",
+  players: "id, saveId, clubId, [saveId+clubId], position",
+  finance: "id, saveId, [saveId+year], year",
+  clubFinance: "id, saveId, clubId, [saveId+clubId]",
+  transfers: "id, saveId, [saveId+date]",
+  notifications: "id, saveId, [saveId+date], read",
+  leagueCompositions: "id, saveId, [saveId+leagueId]",
+  clubFans: "id, saveId, [saveId+clubId]",
+  sponsorships: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  sponsorOffers: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  enrollments:
+    "id, saveId, [saveId+year], [saveId+clubId+year], [saveId+year+competitionId]",
+});
+
+db.version(12).stores({
+  saves: "id, name, updatedAt",
+  teams: "id, saveId, leagueId, clubId",
+  matches: "id, saveId, [saveId+date], [saveId+round]",
+  players: "id, saveId, clubId, [saveId+clubId], position",
+  finance: "id, saveId, [saveId+year], year",
+  clubFinance: "id, saveId, clubId, [saveId+clubId]",
+  transfers: "id, saveId, [saveId+date]",
+  notifications: "id, saveId, [saveId+date], read",
+  leagueCompositions: "id, saveId, [saveId+leagueId]",
+  clubFans: "id, saveId, [saveId+clubId]",
+  sponsorships: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  sponsorOffers: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  enrollments:
+    "id, saveId, [saveId+year], [saveId+clubId+year], [saveId+year+competitionId]",
+  transferOffers: "id, saveId, [saveId+date], [saveId+playerId]",
+});
+
+db.version(13).stores({
+  saves: "id, name, updatedAt",
+  teams: "id, saveId, leagueId, clubId",
+  matches: "id, saveId, [saveId+date], [saveId+round]",
+  players: "id, saveId, clubId, [saveId+clubId], position",
+  finance: "id, saveId, [saveId+year], year",
+  clubFinance: "id, saveId, clubId, [saveId+clubId]",
+  transfers: "id, saveId, [saveId+date]",
+  notifications: "id, saveId, [saveId+date], read",
+  leagueCompositions: "id, saveId, [saveId+leagueId]",
+  clubFans: "id, saveId, [saveId+clubId]",
+  sponsorships: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  sponsorOffers: "id, saveId, [saveId+clubId], [saveId+clubId+slot]",
+  enrollments:
+    "id, saveId, [saveId+year], [saveId+clubId+year], [saveId+year+competitionId]",
+  transferOffers: "id, saveId, [saveId+date], [saveId+playerId]",
+  scouts: "id, saveId, [saveId+clubId], status",
+  scoutReports:
+    "id, saveId, [saveId+clubId], [saveId+clubId+playerId], playerId",
+  scoutMissions: "id, saveId, [saveId+clubId], scoutId, status",
 });
 
 export function hasTable(name: string): boolean {

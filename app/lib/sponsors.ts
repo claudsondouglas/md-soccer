@@ -10,6 +10,10 @@ import {
 } from "./db";
 import { LEAGUES } from "./leagues";
 import { totalFans } from "./fans";
+import {
+  pushSponsorOfferLetter,
+  resolveNotificationsForOffer,
+} from "./notifications";
 
 interface BrandDef {
   id: string;
@@ -41,11 +45,11 @@ export const SLOT_LABEL: Record<SponsorSlot, string> = {
 
 export const SLOT_CATEGORY_HINT: Record<SponsorSlot, string> = {
   material: "Marca esportiva",
-  master: "Empresa master",
-  sleeve_right: "Apostas / Finanças",
-  sleeve_left: "Tecnologia / Telecom",
-  shorts: "Mobilidade / Viagens",
-  collar: "Bebidas / Alimentação",
+  master: "Qualquer empresa",
+  sleeve_right: "Qualquer empresa",
+  sleeve_left: "Qualquer empresa",
+  shorts: "Qualquer empresa",
+  collar: "Qualquer empresa",
 };
 
 export const TIER_LABEL: Record<SponsorTier, string> = {
@@ -337,6 +341,21 @@ const TIER_RANGES: Record<SponsorTier, { min: number; max: number }> = {
   low: { min: 0.3, max: 1.0 },
 };
 
+/**
+ * Multiplicador do valor anual por slot. Master e material são os contratos
+ * grandes do uniforme; mangas, calção e colarinho são fatias bem menores.
+ * Inspirado em proporções reais (master ≈ 4–10× a manga, e o colarinho é a
+ * cota mais barata).
+ */
+const SLOT_VALUE_MULTIPLIER: Record<SponsorSlot, number> = {
+  material: 1.0,
+  master: 1.0,
+  sleeve_right: 0.25,
+  sleeve_left: 0.20,
+  shorts: 0.15,
+  collar: 0.10,
+};
+
 const TIER_REQUIREMENT: Record<SponsorTier, number> = {
   elite: 70,
   premium: 50,
@@ -374,6 +393,35 @@ interface PickBrandOptions {
   allowedTiers?: SponsorTier[];
 }
 
+function findBrandById(brandId: string): BrandDef | null {
+  for (const slot of ALL_SLOTS) {
+    const found = BRANDS[slot].find((b) => b.id === brandId);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Pool de marcas elegíveis para um slot. Material só aceita marcas
+ * esportivas; demais slots aceitam qualquer empresa não esportiva (master,
+ * sleeves, shorts e collar compartilham a mesma piscina).
+ */
+function brandPoolForSlot(slot: SponsorSlot): BrandDef[] {
+  if (slot === "material") return BRANDS.material;
+  // Mescla todos os slots não-materiais, deduplicando por brand id.
+  const seen = new Set<string>();
+  const merged: BrandDef[] = [];
+  for (const s of ALL_SLOTS) {
+    if (s === "material") continue;
+    for (const b of BRANDS[s]) {
+      if (seen.has(b.id)) continue;
+      seen.add(b.id);
+      merged.push(b);
+    }
+  }
+  return merged;
+}
+
 /**
  * Picks a brand for a given slot, weighted by attractiveness fit + country
  * affinity. Honra `excludeIds` (evita repetir marcas já oferecidas) e
@@ -387,7 +435,7 @@ function pickBrandForSlot(
   options: PickBrandOptions = {},
 ): BrandDef | null {
   const { excludeIds, allowedTiers } = options;
-  const eligible = BRANDS[slot].filter((b) => {
+  const eligible = brandPoolForSlot(slot).filter((b) => {
     if (attractiveness < TIER_REQUIREMENT[b.tier]) return false;
     if (allowedTiers && !allowedTiers.includes(b.tier)) return false;
     if (excludeIds?.has(b.id)) return false;
@@ -413,13 +461,29 @@ function pickBrandForSlot(
   return eligible[eligible.length - 1];
 }
 
-function rollContractValue(brand: BrandDef, attractiveness: number): number {
+function rollContractValue(
+  brand: BrandDef,
+  attractiveness: number,
+  slot: SponsorSlot,
+): number {
   const range = TIER_RANGES[brand.tier];
   // attractiveness maps to position within the tier range
   const t = clamp(attractiveness / 100, 0, 1);
   const lerp = range.min + (range.max - range.min) * (0.4 + t * 0.7);
   const factor = lerp * (0.92 + Math.random() * 0.16);
-  return Math.max(500_000, Math.round(brand.baseValue * factor));
+  const slotMul = SLOT_VALUE_MULTIPLIER[slot] ?? 1;
+  const minByPos: Record<SponsorSlot, number> = {
+    material: 500_000,
+    master: 500_000,
+    sleeve_right: 200_000,
+    sleeve_left: 150_000,
+    shorts: 120_000,
+    collar: 80_000,
+  };
+  return Math.max(
+    minByPos[slot] ?? 100_000,
+    Math.round(brand.baseValue * factor * slotMul),
+  );
 }
 
 function rollDuration(): number {
@@ -430,6 +494,41 @@ function rollDuration(): number {
   return 4;
 }
 
+/**
+ * Sorteia quantas ofertas inbound chegam para um slot dado o score do
+ * clube. Bem mais ruidoso que o cálculo antigo: clubes pequenos vão de 0 a 2,
+ * grandes podem receber até 5 — eventualmente nenhuma proposta.
+ */
+function rollOfferCount(score: number): number {
+  const r = Math.random();
+  if (score >= 70) {
+    if (r < 0.10) return 1;
+    if (r < 0.30) return 2;
+    if (r < 0.60) return 3;
+    if (r < 0.85) return 4;
+    return 5;
+  }
+  if (score >= 45) {
+    if (r < 0.15) return 0;
+    if (r < 0.45) return 1;
+    if (r < 0.80) return 2;
+    return 3;
+  }
+  if (score >= 20) {
+    if (r < 0.30) return 0;
+    if (r < 0.70) return 1;
+    return 2;
+  }
+  if (r < 0.55) return 0;
+  return 1;
+}
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** Quanto tempo (em dias) a oferta fica em pé antes de evaporar. */
+const OFFER_LIFETIME_DAYS = 30;
+/** Penalidade no valor anual quando o clube *procura* a marca em vez de receber. */
+const SEARCH_VALUE_PENALTY = 0.85;
+
 export interface BuildOfferInput {
   saveId: string;
   clubId: string;
@@ -437,6 +536,10 @@ export interface BuildOfferInput {
   attractiveness: number;
   country: string;
   yearOffered: number;
+  /** Data atual em ms — usada para calcular `expiresAt`. Opcional. */
+  currentDate?: number;
+  /** Aplicar a penalidade de "clube procurou a marca". */
+  searched?: boolean;
 }
 
 export function buildOffer(input: BuildOfferInput): SponsorOffer | null {
@@ -477,10 +580,63 @@ export function buildOffersForSlot(
   return offers;
 }
 
+/**
+ * Cria uma proposta de renovação do antigo patrocinador. Mantém o slot e a
+ * marca do contrato vencido e oferece um valor um pouco acima do mercado
+ * (10–25%) — patrocinador conhece o clube e quer reter relacionamento.
+ */
+function buildRenewalOffer(input: {
+  contract: Sponsorship;
+  attractiveness: number;
+  country: string;
+  yearOffered: number;
+  saveId: string;
+  currentDate?: number;
+}): SponsorOffer | null {
+  const brand = findBrandById(input.contract.brandId);
+  if (!brand) return null;
+  const baseValue = rollContractValue(
+    brand,
+    input.attractiveness,
+    input.contract.slot,
+  );
+  const loyaltyBoost = 1.10 + Math.random() * 0.15;
+  const annualValue = Math.max(
+    100_000,
+    Math.round(baseValue * loyaltyBoost),
+  );
+  const expiresAt =
+    input.currentDate != null
+      ? input.currentDate + OFFER_LIFETIME_DAYS * ONE_DAY_MS
+      : undefined;
+  return {
+    id: crypto.randomUUID(),
+    saveId: input.saveId,
+    clubId: input.contract.clubId,
+    slot: input.contract.slot,
+    brandId: brand.id,
+    brandName: brand.name,
+    tier: brand.tier,
+    annualValue,
+    durationYears: 2 + Math.floor(Math.random() * 3), // 2..4
+    yearOffered: input.yearOffered,
+    expiresAt,
+    isRenewal: true,
+  };
+}
+
 function brandToOffer(
   brand: BrandDef,
   input: BuildOfferInput,
 ): SponsorOffer {
+  const baseValue = rollContractValue(brand, input.attractiveness, input.slot);
+  const annualValue = input.searched
+    ? Math.max(500_000, Math.round(baseValue * SEARCH_VALUE_PENALTY))
+    : baseValue;
+  const expiresAt =
+    input.currentDate != null
+      ? input.currentDate + OFFER_LIFETIME_DAYS * ONE_DAY_MS
+      : undefined;
   return {
     id: crypto.randomUUID(),
     saveId: input.saveId,
@@ -489,9 +645,11 @@ function brandToOffer(
     brandId: brand.id,
     brandName: brand.name,
     tier: brand.tier,
-    annualValue: rollContractValue(brand, input.attractiveness),
+    annualValue,
     durationYears: rollDuration(),
     yearOffered: input.yearOffered,
+    expiresAt,
+    searched: input.searched ? true : undefined,
   };
 }
 
@@ -586,6 +744,7 @@ export async function seedSponsorshipsForSave(
   saveId: string,
   startingYear: number,
   userClubId: string,
+  currentDate?: number,
 ): Promise<void> {
   if (!hasTable("sponsorships") || !hasTable("sponsorOffers")) {
     console.warn("sponsorship tables missing — skipping seed.");
@@ -601,9 +760,16 @@ export async function seedSponsorshipsForSave(
       squadAvgOverall: club.squadAvgOverall,
       totalFansCount: club.fansCount,
     });
-    const offerCount = score > 60 ? 3 : score > 35 ? 2 : 1;
 
     for (const slot of ALL_SLOTS) {
+      // Piso de cobertura para a IA: pelo menos 1 oferta no master e 1 no
+      // material — slots âncora da economia. Sem isso, clube pequeno fica
+      // sem fonte fixa e quebra rápido depois que tiramos o annualRevenue.
+      const isAi = club.clubId !== userClubId;
+      const isAnchor = slot === "master" || slot === "material";
+      const minCount = isAi && isAnchor ? 1 : 0;
+      const offerCount = Math.max(minCount, rollOfferCount(score));
+      if (offerCount === 0) continue;
       const offers = buildOffersForSlot({
         saveId,
         clubId: club.clubId,
@@ -612,6 +778,7 @@ export async function seedSponsorshipsForSave(
         country: club.country,
         yearOffered: startingYear,
         count: offerCount,
+        currentDate,
       });
       if (offers.length === 0) continue;
 
@@ -635,6 +802,15 @@ export async function seedSponsorshipsForSave(
       if (aiSignings.length > 0) await db.sponsorships.bulkAdd(aiSignings);
       if (userOffers.length > 0) await db.sponsorOffers.bulkAdd(userOffers);
     });
+    if (currentDate != null) {
+      for (const offer of userOffers) {
+        await pushSponsorOfferLetter({
+          saveId,
+          date: currentDate,
+          offer,
+        });
+      }
+    }
   } catch (err) {
     console.warn("seedSponsorshipsForSave failed", err);
   }
@@ -647,6 +823,8 @@ export interface ProcessSponsorshipsInput {
   userClubId: string;
   /** Maps clubId → final position in their league last season. */
   positions: Map<string, { position: number; total: number }>;
+  /** Data atual em ms — usada para `expiresAt` e o carimbo das notificações. */
+  currentDate?: number;
 }
 
 /**
@@ -677,11 +855,14 @@ export async function processSponsorships(
     .toArray();
   const nextYear = input.year + 1;
 
-  // 1. Pay active contracts for the upcoming season for the USER club only
-  // (AI clubs use clubFinance — we don't model their sponsorship flows there).
-  const userActive = allContracts.filter(
-    (c) => c.clubId === input.userClubId && isContractActive(c, nextYear),
+  // 1a. Pay active contracts for the upcoming season — usuário lança em
+  // `finance`, IA credita em `clubFinance.cash`. Antes a IA tinha contratos
+  // como "decoração"; agora o dinheiro circula de verdade.
+  const activeForNext = allContracts.filter((c) => isContractActive(c, nextYear));
+  const userActive = activeForNext.filter(
+    (c) => c.clubId === input.userClubId,
   );
+  const aiActive = activeForNext.filter((c) => c.clubId !== input.userClubId);
   if (userActive.length > 0) {
     const entries: FinanceEntry[] = userActive.map((c) => ({
       id: crypto.randomUUID(),
@@ -693,6 +874,25 @@ export async function processSponsorships(
       createdAt: Date.now(),
     }));
     await db.finance.bulkAdd(entries);
+  }
+  if (aiActive.length > 0) {
+    const aiCfList = await db.clubFinance
+      .where({ saveId: input.saveId })
+      .toArray();
+    const cfByClubId = new Map(aiCfList.map((cf) => [cf.clubId, cf]));
+    const totalsByClub = new Map<string, number>();
+    for (const c of aiActive) {
+      totalsByClub.set(
+        c.clubId,
+        (totalsByClub.get(c.clubId) ?? 0) + c.annualValue,
+      );
+    }
+    for (const [clubId, total] of totalsByClub) {
+      const cf = cfByClubId.get(clubId);
+      if (cf) {
+        await db.clubFinance.update(cf.id, { cash: cf.cash + total });
+      }
+    }
   }
 
   // 2. Expire & 3. Generate new offers for empty slots
@@ -707,16 +907,38 @@ export async function processSponsorships(
     });
     const clubContracts = allContracts.filter((c) => c.clubId === club.clubId);
     const activeBySlot = new Map<SponsorSlot, Sponsorship>();
+    const justExpiredBySlot = new Map<SponsorSlot, Sponsorship>();
     for (const c of clubContracts) {
       if (isContractActive(c, nextYear)) {
         activeBySlot.set(c.slot, c);
       } else {
         expiredIds.push(c.id);
+        justExpiredBySlot.set(c.slot, c);
+      }
+    }
+    // Cartas de renovação para o usuário: o antigo patrocinador volta com
+    // proposta levemente acima do mercado.
+    if (club.clubId === input.userClubId) {
+      for (const [slot, expired] of justExpiredBySlot) {
+        if (activeBySlot.has(slot)) continue;
+        const renewal = buildRenewalOffer({
+          contract: expired,
+          attractiveness: score,
+          country: club.country,
+          yearOffered: nextYear,
+          saveId: input.saveId,
+          currentDate: input.currentDate,
+        });
+        if (renewal) newOffers.push(renewal);
       }
     }
     for (const slot of ALL_SLOTS) {
       if (activeBySlot.has(slot)) continue;
-      const offerCount = score > 60 ? 3 : score > 35 ? 2 : 1;
+      const isAi = club.clubId !== input.userClubId;
+      const isAnchor = slot === "master" || slot === "material";
+      const minCount = isAi && isAnchor ? 1 : 0;
+      const offerCount = Math.max(minCount, rollOfferCount(score));
+      if (offerCount === 0) continue;
       const offers = buildOffersForSlot({
         saveId: input.saveId,
         clubId: club.clubId,
@@ -725,6 +947,7 @@ export async function processSponsorships(
         country: club.country,
         yearOffered: nextYear,
         count: offerCount,
+        currentDate: input.currentDate,
       });
       if (offers.length === 0) continue;
       if (club.clubId === input.userClubId) {
@@ -744,6 +967,15 @@ export async function processSponsorships(
   }
   if (newOffers.length > 0) {
     await db.sponsorOffers.bulkAdd(newOffers);
+    if (input.currentDate != null) {
+      for (const offer of newOffers) {
+        await pushSponsorOfferLetter({
+          saveId: input.saveId,
+          date: input.currentDate,
+          offer,
+        });
+      }
+    }
   }
 }
 
@@ -789,10 +1021,119 @@ export async function acceptSponsorOffer(offerId: string): Promise<void> {
       for (const c of competing) await db.sponsorOffers.delete(c.id);
     },
   );
+  // Resolver as cartas de TODAS as ofertas concorrentes (a aceita e as
+  // recusadas implícitas) para liberar o avanço do calendário.
+  await resolveNotificationsForOffer(offer.saveId, offer.id);
+  // Notificações das outras ofertas que ficaram sem oferta também resolvem.
+  if (hasTable("notifications")) {
+    const sameSlotOffers = await db.notifications
+      .where({ saveId: offer.saveId })
+      .filter(
+        (n) =>
+          n.type === "sponsor_offer" &&
+          n.requiresAction === true &&
+          n.actionResolved !== true,
+      )
+      .toArray();
+    for (const n of sameSlotOffers) {
+      if (!n.offerId) continue;
+      const stillExists = await db.sponsorOffers.get(n.offerId);
+      if (!stillExists) {
+        await db.notifications.update(n.id, {
+          actionResolved: true,
+          read: true,
+        });
+      }
+    }
+  }
 }
 
 export async function declineSponsorOffer(offerId: string): Promise<void> {
+  const offer = await db.sponsorOffers.get(offerId);
   await db.sponsorOffers.delete(offerId);
+  if (offer) {
+    await resolveNotificationsForOffer(offer.saveId, offer.id);
+  }
+}
+
+/**
+ * Procura ativamente patrocinadores para um slot livre. Gera 1–2 ofertas
+ * com o multiplicador `searched` (valor um pouco abaixo do mercado) e empurra
+ * cada uma como notificação para o usuário responder.
+ *
+ * Retorna o número de ofertas geradas.
+ */
+export async function searchSponsorOffers(input: {
+  saveId: string;
+  clubId: string;
+  slot: SponsorSlot;
+  currentDate: number;
+  year: number;
+}): Promise<number> {
+  if (!hasTable("sponsorOffers")) return 0;
+  const facts = await gatherClubFacts(input.saveId);
+  const club = facts.get(input.clubId);
+  if (!club) return 0;
+  const score = attractivenessScore({
+    squadAvgOverall: club.squadAvgOverall,
+    totalFansCount: club.fansCount,
+    position: club.position,
+    totalClubsInLeague: club.totalClubsInLeague,
+  });
+  const count = 1 + (Math.random() < 0.4 ? 1 : 0);
+  const offers = buildOffersForSlot({
+    saveId: input.saveId,
+    clubId: input.clubId,
+    slot: input.slot,
+    attractiveness: score,
+    country: club.country,
+    yearOffered: input.year,
+    count,
+    currentDate: input.currentDate,
+    searched: true,
+  });
+  if (offers.length === 0) return 0;
+  await db.sponsorOffers.bulkAdd(offers);
+  for (const offer of offers) {
+    await pushSponsorOfferLetter({
+      saveId: input.saveId,
+      date: input.currentDate,
+      offer,
+    });
+  }
+  return offers.length;
+}
+
+/**
+ * Remove ofertas expiradas (`expiresAt` no passado) e resolve as
+ * notificações associadas para liberar o calendário.
+ */
+export async function expireOldSponsorOffers(input: {
+  saveId: string;
+  currentDate: number;
+}): Promise<number> {
+  if (!hasTable("sponsorOffers")) return 0;
+  const all = await db.sponsorOffers.where({ saveId: input.saveId }).toArray();
+  const expired = all.filter(
+    (o) => o.expiresAt != null && o.expiresAt < input.currentDate,
+  );
+  if (expired.length === 0) return 0;
+  await db.sponsorOffers.bulkDelete(expired.map((o) => o.id));
+  if (hasTable("notifications")) {
+    const linkedNotifs = await db.notifications
+      .where({ saveId: input.saveId })
+      .filter(
+        (n) =>
+          n.type === "sponsor_offer" &&
+          !!n.offerId &&
+          expired.some((o) => o.id === n.offerId),
+      )
+      .toArray();
+    for (const n of linkedNotifs) {
+      await db.notifications.update(n.id, { actionResolved: true });
+    }
+  }
+  return expired.length;
 }
 
 function clamp(n: number, min: number, max: number): number {

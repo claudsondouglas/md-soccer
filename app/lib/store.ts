@@ -6,12 +6,14 @@ import {
   SEASON_START,
   type ClubFans,
   type ClubFinance,
+  type CompetitionEnrollment,
   type FinanceEntry,
   type Match,
   type Player,
   type Save,
   type Team,
 } from "./db";
+import { buildUserEnrollments } from "./inscriptions";
 import {
   COMPETITIONS,
   LIB_PARTICIPATION_PRIZE,
@@ -27,15 +29,38 @@ import {
   findClubAnywhere,
   findLeague,
   getCountryPyramid,
+  homeLeagueOf,
   LEAGUES,
   LIBERTADORES_LEAGUE_ID,
   LIBERTADORES_SLOTS_BY_COUNTRY,
   libertadoresParticipants,
   stadiumCapacity,
 } from "./leagues";
-import { pushNotification } from "./notifications";
+import {
+  countPendingActionNotifications,
+  pushNotification,
+} from "./notifications";
 import { generateSquad } from "./players";
 import { applyPlayerDevelopment } from "./development";
+import {
+  ageAndPromoteYouthPlayers,
+  developYouthPlayers,
+  generateYouthIntake,
+} from "./youth";
+import {
+  applyDailyConditionRecoveryInPlace,
+  applyMatchEffectsInPlace,
+  decayFatigueLoadInPlace,
+  isAvailableForMatch,
+  progressInjuriesInPlace,
+  resetSeasonInjuryCountersInPlace,
+  type QueuedPlayerNotification,
+} from "./injuries";
+import {
+  buildOwnSquadReports,
+  generateScoutsForClub,
+  progressScoutMissions,
+} from "./scouts";
 import {
   applyFanDynamics,
   computeAttendance,
@@ -50,12 +75,15 @@ import {
 } from "./relegation";
 import { simulateMatch } from "./simulate";
 import {
+  expireOldSponsorOffers,
   processSponsorships,
   seedSponsorshipsForSave,
 } from "./sponsors";
 import { computeStandings } from "./standings";
 import {
+  AI_TRANSFER_ROUND_INTERVAL_DAYS,
   executeTransfer,
+  expireOldTransferOffers,
   findInterestedAiBuyer,
   runAiTransferRound,
 } from "./transfers";
@@ -87,22 +115,41 @@ async function safeClubFans(
   }
 }
 
-async function applySuspensionUpdates(input: {
-  squadHome: Player[];
-  squadAway: Player[];
+async function loadAllClubFans(saveId: string): Promise<Map<string, ClubFans>> {
+  const out = new Map<string, ClubFans>();
+  if (!hasTable("clubFans")) return out;
+  try {
+    const all = await db.clubFans.where({ saveId }).toArray();
+    for (const f of all) out.set(f.clubId, f);
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
+/**
+ * Aplica suspensões e a queda de 1 jogo nas suspensões existentes em
+ * memória. Retorna ids alterados pra que o caller faça bulkPut único.
+ */
+function applySuspensionUpdatesInPlace(input: {
+  players: Player[];
   redCardPlayerIds: string[];
-}): Promise<void> {
-  const both = [...input.squadHome, ...input.squadAway];
+  participantIds: Set<string>;
+}): Set<string> {
+  const changed = new Set<string>();
   const redSet = new Set(input.redCardPlayerIds);
-  for (const p of both) {
+  for (const p of input.players) {
+    if (!input.participantIds.has(p.id)) continue;
     const cur = p.suspensionGames ?? 0;
     let next = cur;
-    if (cur > 0) next = cur - 1; // sat out this match
-    if (redSet.has(p.id)) next = 2; // expelled → 2 games suspension
+    if (cur > 0) next = cur - 1;
+    if (redSet.has(p.id)) next = 2;
     if (next !== cur) {
-      await db.players.update(p.id, { suspensionGames: next });
+      p.suspensionGames = next;
+      changed.add(p.id);
     }
   }
+  return changed;
 }
 
 async function applyCompetitionResult(
@@ -157,8 +204,32 @@ async function applyCompetitionResult(
 }
 
 export interface AdvanceResult {
-  kind: "day" | "matchDayReached" | "matchesPlayed" | "seasonEnd";
+  kind:
+    | "day"
+    | "matchDayReached"
+    | "matchesPlayed"
+    | "seasonEnd"
+    | "blocked";
   myMatchId: string | null;
+  /** Quando `kind === "blocked"`, número de ações pendentes na caixa. */
+  pendingActions?: number;
+}
+
+async function persistEnrollments(
+  saveId: string,
+  year: number,
+  enrollments: CompetitionEnrollment[],
+): Promise<void> {
+  if (!hasTable("enrollments")) return;
+  await db.transaction("rw", db.enrollments, async () => {
+    await db.enrollments
+      .where("[saveId+year]")
+      .equals([saveId, year])
+      .delete();
+    if (enrollments.length > 0) {
+      await db.enrollments.bulkAdd(enrollments);
+    }
+  });
 }
 
 async function setLibertadoresComposition(
@@ -223,16 +294,26 @@ function monthsCrossed(prev: number, next: number): number {
   return Math.max(0, b - a);
 }
 
-async function applyAdvanceSideEffects(
-  saveId: string,
-  prevDate: number,
-  newDate: number,
-): Promise<void> {
-  const months = monthsCrossed(prevDate, newDate);
+async function applyAdvanceSideEffects(input: {
+  saveId: string;
+  prevDate: number;
+  newDate: number;
+  players: Player[];
+  /** ids alterados em memória (acumulador). */
+  dirty: Set<string>;
+  /** ids deletados em memória (acumulador). */
+  deleted: Set<string>;
+  notifications: QueuedPlayerNotification[];
+}): Promise<void> {
+  const months = monthsCrossed(input.prevDate, input.newDate);
   if (months > 0) {
-    await chargeWages(saveId, months, newDate);
+    await chargeWages({
+      saveId: input.saveId,
+      months,
+      newDate: input.newDate,
+      players: input.players,
+    });
   }
-  await releaseExpiredContracts(saveId, newDate);
 }
 
 function resolveMatchTicketPrice(input: {
@@ -268,7 +349,6 @@ async function applyMatchGate(input: {
   const homeClub = findClubAnywhere(match.homeClubId);
   const awayClub = findClubAnywhere(match.awayClubId);
   const awayRating = Math.max(0, Math.min(1, awayClub?.rating ?? 0.5));
-  // Custo da viagem: R$ 100k × rating (estrutura/comitiva) + 1% da renda × rating.
   const travelCost = Math.round(100_000 * awayRating + gross * 0.01 * awayRating);
   const year = new Date(match.date).getUTCFullYear();
   const homeName = homeClub?.name ?? match.homeClubId;
@@ -316,6 +396,71 @@ async function applyMatchGate(input: {
   }
 }
 
+interface BatchedFinanceCtx {
+  /** Mutated in place; ids carregados do DB já com cash atualizado. */
+  byClubId: Map<string, ClubFinance>;
+  /** Lançamentos do clube do usuário (gate + travel) acumulados. */
+  userEntries: FinanceEntry[];
+}
+
+/**
+ * Versão batched do `applyMatchGate`: opera sobre um `BatchedFinanceCtx`
+ * em memória. O caller faz um único `bulkPut(clubFinance)` e
+ * `bulkAdd(finance)` no final do dia.
+ */
+function applyMatchGateBatched(input: {
+  saveId: string;
+  match: Match;
+  attendance: number;
+  price: number;
+  userClubId: string;
+  ctx: BatchedFinanceCtx;
+}): void {
+  const { saveId, match, attendance, price, userClubId, ctx } = input;
+  if (attendance <= 0) return;
+  const isUserHome = match.homeClubId === userClubId;
+  const gross = attendance * price;
+  if (gross <= 0) return;
+  const homeClub = findClubAnywhere(match.homeClubId);
+  const awayClub = findClubAnywhere(match.awayClubId);
+  const awayRating = Math.max(0, Math.min(1, awayClub?.rating ?? 0.5));
+  const travelCost = Math.round(100_000 * awayRating + gross * 0.01 * awayRating);
+  const year = new Date(match.date).getUTCFullYear();
+  const homeName = homeClub?.name ?? match.homeClubId;
+  const awayName = awayClub?.name ?? match.awayClubId;
+  const attendanceLabel = formatAttendance(attendance);
+
+  if (isUserHome) {
+    ctx.userEntries.push({
+      id: crypto.randomUUID(),
+      saveId,
+      year,
+      type: "gate",
+      description: `Renda · vs ${awayName} · ${attendanceLabel} · R$ ${price}/ing.`,
+      amount: gross,
+      createdAt: Date.now(),
+    });
+  } else {
+    const cf = ctx.byClubId.get(match.homeClubId);
+    if (cf) cf.cash += gross;
+  }
+
+  if (match.awayClubId === userClubId) {
+    ctx.userEntries.push({
+      id: crypto.randomUUID(),
+      saveId,
+      year,
+      type: "travel",
+      description: `Custos de viagem · vs ${homeName}`,
+      amount: -travelCost,
+      createdAt: Date.now(),
+    });
+  } else {
+    const cf = ctx.byClubId.get(match.awayClubId);
+    if (cf) cf.cash -= travelCost;
+  }
+}
+
 function formatAttendance(n: number): string {
   if (n >= 1000) {
     return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1).replace(".0", "")}k`;
@@ -323,18 +468,34 @@ function formatAttendance(n: number): string {
   return `${n}`;
 }
 
-async function chargeWages(
-  saveId: string,
-  months: number,
-  newDate: number,
-): Promise<void> {
+/**
+ * Quanto a IA pode operar no vermelho antes de "ser resgatada". Modela
+ * sócio-torcedor / aporte do presidente / cota estatutária mínima sem
+ * inflar caixa de quem está saudável. Tier mais baixo, menor o piso (clube
+ * pequeno tem menos credor disposto a salvar).
+ */
+function rescueFloorForClub(clubId: string): number {
+  const league = homeLeagueOf(clubId);
+  const tier = league?.tier ?? 1;
+  if (tier === 1) return -10_000_000;
+  if (tier === 2) return -3_000_000;
+  return -1_000_000;
+}
+
+async function chargeWages(input: {
+  saveId: string;
+  months: number;
+  newDate: number;
+  players: Player[];
+}): Promise<void> {
+  const { saveId, months, newDate, players } = input;
   const team = await db.teams.where({ saveId }).first();
   if (!team) return;
-  const players = await db.players.where({ saveId }).toArray();
   if (players.length === 0) return;
 
   const wagesByClub = new Map<string, number>();
   for (const p of players) {
+    if (p.category && p.category !== "pro") continue;
     wagesByClub.set(
       p.clubId,
       (wagesByClub.get(p.clubId) ?? 0) + monthlyWage(p),
@@ -356,34 +517,36 @@ async function chargeWages(
   }
 
   const clubFinances = await db.clubFinance.where({ saveId }).toArray();
-  const byClubId = new Map(clubFinances.map((f) => [f.clubId, f] as const));
-  for (const [clubId, monthly] of wagesByClub) {
-    if (clubId === team.clubId) continue;
-    const cf = byClubId.get(clubId);
-    if (!cf) continue;
-    await db.clubFinance.update(cf.id, {
-      cash: cf.cash - monthly * months,
-    });
+  const updates: ClubFinance[] = [];
+  for (const cf of clubFinances) {
+    if (cf.clubId === team.clubId) continue;
+    const monthly = wagesByClub.get(cf.clubId);
+    if (!monthly) continue;
+    const rawCash = cf.cash - monthly * months;
+    const floor = rescueFloorForClub(cf.clubId);
+    const next = rawCash < floor ? floor : rawCash;
+    if (next !== cf.cash) updates.push({ ...cf, cash: next });
+  }
+  if (updates.length > 0) {
+    await db.clubFinance.bulkPut(updates);
   }
 }
 
-async function releaseExpiredContracts(
-  saveId: string,
-  newDate: number,
-): Promise<void> {
-  const all = await db.players.where({ saveId }).toArray();
-  const expired = all.filter((p) => p.contractUntil > 0 && p.contractUntil < newDate);
-  if (expired.length === 0) return;
-
-  const team = await db.teams.where({ saveId }).first();
-  await db.players.bulkDelete(expired.map((p) => p.id));
-
-  if (team) {
-    for (const p of expired) {
-      if (p.clubId === team.clubId) {
-        await pushNotification({
-          saveId,
-          date: newDate,
+function releaseExpiredContractsInPlace(input: {
+  players: Player[];
+  newDate: number;
+  deleted: Set<string>;
+  notifications: QueuedPlayerNotification[];
+  saveId: string;
+  userClubId?: string;
+}): void {
+  for (const p of input.players) {
+    if (p.contractUntil > 0 && p.contractUntil < input.newDate) {
+      input.deleted.add(p.id);
+      if (input.userClubId && p.clubId === input.userClubId) {
+        input.notifications.push({
+          saveId: input.saveId,
+          date: input.newDate,
           type: "transfer",
           title: `${p.name} virou agente livre`,
           body: "Contrato encerrado · jogador deixou o clube",
@@ -458,8 +621,28 @@ export const useGame = create<GameState>()(
             db.clubFinance,
             db.transfers,
             db.notifications,
+            db.enrollments,
+            db.transferOffers,
+            db.scouts,
+            db.scoutReports,
+            db.scoutMissions,
           ],
           async () => {
+            if (hasTable("scoutMissions")) {
+              await db.scoutMissions.where({ saveId: id }).delete();
+            }
+            if (hasTable("scoutReports")) {
+              await db.scoutReports.where({ saveId: id }).delete();
+            }
+            if (hasTable("scouts")) {
+              await db.scouts.where({ saveId: id }).delete();
+            }
+            if (hasTable("transferOffers")) {
+              await db.transferOffers.where({ saveId: id }).delete();
+            }
+            if (hasTable("enrollments")) {
+              await db.enrollments.where({ saveId: id }).delete();
+            }
             await db.notifications.where({ saveId: id }).delete();
             await db.transfers.where({ saveId: id }).delete();
             await db.clubFinance.where({ saveId: id }).delete();
@@ -505,7 +688,7 @@ export const useGame = create<GameState>()(
         };
         const userCompetitions = COMPETITIONS.filter((c) => {
           if (c.id === "league") return true;
-          if (c.id === "cup") return league.country === "Brasil";
+          if (c.id === "cup") return true;
           if (c.id === "libertadores") return true;
           return false;
         });
@@ -624,7 +807,97 @@ export const useGame = create<GameState>()(
           },
         );
         // Sponsorships need players already in DB so squad averages compute.
-        await seedSponsorshipsForSave(saveId, STARTING_YEAR, clubId);
+        await seedSponsorshipsForSave(
+          saveId,
+          STARTING_YEAR,
+          clubId,
+          SEASON_START,
+        );
+        await persistEnrollments(
+          saveId,
+          STARTING_YEAR,
+          buildUserEnrollments({
+            saveId,
+            team,
+            league,
+            year: STARTING_YEAR,
+            libertadoresClubIds: seedLibParticipants,
+          }),
+        );
+        // Bootstrap das categorias de base do usuário: 4 sub-15 + 4 sub-17 +
+        // 4 sub-20. Clubes AI não recebem seed (vão acumulando via intake
+        // anual a partir do primeiro fim de temporada).
+        for (let i = 0; i < 4; i++) {
+          await generateYouthIntake({
+            saveId,
+            clubId,
+            teamRating: club.rating,
+            country: league.country,
+            currentDate: SEASON_START,
+          });
+        }
+        // Bootstrap acima gera só sub-15. Promove parte deles pra sub-17/20
+        // pra dar profundidade desde o primeiro dia.
+        const bootstrapYouths = await db.players
+          .where("[saveId+clubId]")
+          .equals([saveId, clubId])
+          .filter((p) => p.category === "sub15")
+          .toArray();
+        for (let i = 0; i < bootstrapYouths.length; i++) {
+          if (i < 6) {
+            await db.players.update(bootstrapYouths[i].id, {
+              category: "sub17",
+              age: 17,
+              overall: Math.min(
+                bootstrapYouths[i].potential ?? 60,
+                bootstrapYouths[i].overall + 5,
+              ),
+            });
+          } else if (i < 10) {
+            await db.players.update(bootstrapYouths[i].id, {
+              category: "sub20",
+              age: 19,
+              overall: Math.min(
+                bootstrapYouths[i].potential ?? 60,
+                bootstrapYouths[i].overall + 10,
+              ),
+            });
+          }
+        }
+
+        // Olheiros iniciais e reports do próprio elenco. Clubes AI também
+        // ganham olheiros para que o sistema esteja simétrico, mas hoje
+        // ainda não rodam missões automáticas (próximo passo).
+        if (hasTable("scouts") && hasTable("scoutReports")) {
+          for (const l of LEAGUES) {
+            for (const c of l.clubs) {
+              const clubScouts = generateScoutsForClub({
+                saveId,
+                clubId: c.id,
+                clubRating: c.rating,
+                currentDate: SEASON_START,
+              });
+              if (clubScouts.length > 0) {
+                await db.scouts.bulkAdd(clubScouts);
+              }
+            }
+          }
+
+          // Reports do próprio elenco do usuário (nível 2, com leve ruído).
+          const ownPlayers = await db.players
+            .where("[saveId+clubId]")
+            .equals([saveId, clubId])
+            .toArray();
+          const ownReports = buildOwnSquadReports({
+            saveId,
+            clubId,
+            players: ownPlayers,
+            currentDate: SEASON_START,
+          });
+          if (ownReports.length > 0) {
+            await db.scoutReports.bulkAdd(ownReports);
+          }
+        }
         return team;
       },
       advance: async (): Promise<AdvanceResult> => {
@@ -636,7 +909,27 @@ export const useGame = create<GameState>()(
         const team = await db.teams.where({ saveId }).first();
         if (!team) return idle;
 
-        const futureMatches = await db.matches
+        const pendingActions = await countPendingActionNotifications(saveId);
+        if (pendingActions > 0) {
+          return {
+            kind: "blocked",
+            myMatchId: null,
+            pendingActions,
+          };
+        }
+
+        await expireOldSponsorOffers({
+          saveId,
+          currentDate: save.currentDate,
+        });
+        await expireOldTransferOffers({
+          saveId,
+          currentDate: save.currentDate,
+        });
+
+        // Curto-circuita ao primeiro futuro não jogado em vez de
+        // materializar todos os jogos futuros.
+        const nextUnplayed = await db.matches
           .where("[saveId+date]")
           .between(
             [saveId, save.currentDate],
@@ -644,8 +937,8 @@ export const useGame = create<GameState>()(
             true,
             true,
           )
-          .sortBy("date");
-        const nextUnplayed = futureMatches.find((m) => !m.played);
+          .filter((m) => !m.played)
+          .first();
 
         if (!nextUnplayed) {
           const league = findLeague(team.leagueId);
@@ -686,6 +979,36 @@ export const useGame = create<GameState>()(
             userClubId: team.clubId,
           });
 
+          // Limpa contadores de lesão da temporada que terminou — feeds da
+          // chance de crônica volta ao zero.
+          {
+            const all = await db.players.where({ saveId }).toArray();
+            const changed = resetSeasonInjuryCountersInPlace(all);
+            if (changed.size > 0) {
+              await db.players.bulkPut(all.filter((p) => changed.has(p.id)));
+            }
+          }
+
+          // Categorias de base — fim de temporada: aniversário coletivo,
+          // promoção/descarte por idade, intake de novos sub-15, evolução.
+          await ageAndPromoteYouthPlayers({
+            saveId,
+            date: save.currentDate,
+            userClubId: team.clubId,
+          });
+          for (const l of LEAGUES) {
+            for (const c of l.clubs) {
+              await generateYouthIntake({
+                saveId,
+                clubId: c.id,
+                teamRating: c.rating,
+                country: l.country,
+                currentDate: save.currentDate,
+              });
+            }
+          }
+          await developYouthPlayers({ saveId });
+
           // End-of-season player development: evolve overall toward potential
           // based on form, age and team rating.
           await applyPlayerDevelopment(saveId);
@@ -723,6 +1046,7 @@ export const useGame = create<GameState>()(
             year: seasonYear,
             userClubId: team.clubId,
             positions,
+            currentDate: save.currentDate,
           });
 
           let nextLeague = league;
@@ -754,7 +1078,7 @@ export const useGame = create<GameState>()(
           };
           const userCompetitionsNext = COMPETITIONS.filter((c) => {
             if (c.id === "league") return true;
-            if (c.id === "cup") return nextLeague.country === "Brasil";
+            if (c.id === "cup") return true;
             if (c.id === "libertadores") return true;
             return false;
           });
@@ -860,7 +1184,56 @@ export const useGame = create<GameState>()(
               });
             },
           );
-          await applyAdvanceSideEffects(saveId, save.currentDate, newDate);
+          await persistEnrollments(
+            saveId,
+            nextYear,
+            buildUserEnrollments({
+              saveId,
+              team,
+              league: nextLeague,
+              year: nextYear,
+              libertadoresClubIds: nextLibClubIds,
+            }),
+          );
+          const seasonEndPlayers = await db.players.where({ saveId }).toArray();
+          const seasonEndDirty = new Set<string>();
+          const seasonEndDeleted = new Set<string>();
+          const seasonEndNotifs: QueuedPlayerNotification[] = [];
+          await applyAdvanceSideEffects({
+            saveId,
+            prevDate: save.currentDate,
+            newDate,
+            players: seasonEndPlayers,
+            dirty: seasonEndDirty,
+            deleted: seasonEndDeleted,
+            notifications: seasonEndNotifs,
+          });
+          releaseExpiredContractsInPlace({
+            players: seasonEndPlayers,
+            newDate,
+            deleted: seasonEndDeleted,
+            notifications: seasonEndNotifs,
+            saveId,
+            userClubId: team.clubId,
+          });
+          if (seasonEndDeleted.size > 0) {
+            await db.players.bulkDelete([...seasonEndDeleted]);
+          }
+          if (seasonEndDirty.size > 0) {
+            const toPut = seasonEndPlayers.filter(
+              (p) => seasonEndDirty.has(p.id) && !seasonEndDeleted.has(p.id),
+            );
+            if (toPut.length > 0) await db.players.bulkPut(toPut);
+          }
+          for (const n of seasonEndNotifs) {
+            await pushNotification({
+              saveId: n.saveId,
+              date: n.date,
+              type: n.type,
+              title: n.title,
+              body: n.body,
+            });
+          }
           return { kind: "seasonEnd", myMatchId: null };
         }
 
@@ -877,7 +1250,69 @@ export const useGame = create<GameState>()(
             currentDate: target,
             updatedAt: Date.now(),
           });
-          await applyAdvanceSideEffects(saveId, save.currentDate, target);
+          // Carrega jogadores UMA vez e aplica todos os ticks diários em
+          // memória; persistência única via bulkPut/bulkDelete no fim.
+          const players = await db.players.where({ saveId }).toArray();
+          const dirty = new Set<string>();
+          const deleted = new Set<string>();
+          const notifications: QueuedPlayerNotification[] = [];
+
+          await applyAdvanceSideEffects({
+            saveId,
+            prevDate: save.currentDate,
+            newDate: target,
+            players,
+            dirty,
+            deleted,
+            notifications,
+          });
+
+          const injuryRes = progressInjuriesInPlace({
+            players,
+            saveId,
+            date: target,
+            userClubId: team.clubId,
+            days: 1,
+          });
+          for (const id of injuryRes.changed) dirty.add(id);
+          notifications.push(...injuryRes.notifications);
+
+          for (const id of applyDailyConditionRecoveryInPlace({
+            players,
+            playedTodayIds: new Set(),
+            days: 1,
+          })) {
+            dirty.add(id);
+          }
+          for (const id of decayFatigueLoadInPlace({ players, days: 1 })) {
+            dirty.add(id);
+          }
+
+          if (deleted.size > 0) {
+            await db.players.bulkDelete([...deleted]);
+          }
+          if (dirty.size > 0) {
+            const toPut = players.filter(
+              (p) => dirty.has(p.id) && !deleted.has(p.id),
+            );
+            if (toPut.length > 0) await db.players.bulkPut(toPut);
+          }
+          for (const n of notifications) {
+            await pushNotification({
+              saveId: n.saveId,
+              date: n.date,
+              type: n.type,
+              title: n.title,
+              body: n.body,
+            });
+          }
+
+          // Tick diário das missões de scout: completa as que venceram.
+          await progressScoutMissions({
+            saveId,
+            date: target,
+            userClubId: team.clubId,
+          });
           const newDayMatches = await db.matches
             .where("[saveId+date]")
             .equals([saveId, target])
@@ -897,121 +1332,168 @@ export const useGame = create<GameState>()(
         const target = save.currentDate;
         let myMatchId: string | null = null;
 
+        // Pré-carrega TUDO que será necessário pro dia: jogadores, fans,
+        // finanças. Indexa por clubId pra evitar N queries por partida.
+        const allPlayers = await db.players.where({ saveId }).toArray();
+        const playerIndex = new Map<string, Player>();
+        const squadByClub = new Map<string, Player[]>();
+        for (const p of allPlayers) {
+          playerIndex.set(p.id, p);
+          if (p.category && p.category !== "pro") continue;
+          const list = squadByClub.get(p.clubId) ?? [];
+          list.push(p);
+          squadByClub.set(p.clubId, list);
+        }
+        const fansByClub = await loadAllClubFans(saveId);
+        const clubFinances = await db.clubFinance.where({ saveId }).toArray();
+        const financeCtx: BatchedFinanceCtx = {
+          byClubId: new Map(clubFinances.map((f) => [f.clubId, { ...f }])),
+          userEntries: [],
+        };
+        const initialClubFinanceCash = new Map(
+          clubFinances.map((f) => [f.id, f.cash]),
+        );
+        const playedToday: { ids: string[]; date: number }[] = [];
+        const suspensionParticipants = new Set<string>();
+        const redCardIds: string[] = [];
+        const matchUpdates: Array<{ id: string; patch: Partial<Match> }> = [];
+
+        const dueMatches = await db.matches
+          .where("[saveId+date]")
+          .equals([saveId, target])
+          .toArray();
+        const playedSoFar = await db.matches
+          .where({ saveId })
+          .filter((m) => m.played)
+          .toArray();
+
+        for (const m of dueMatches) {
+          if (m.played) continue;
+          const isUserMatch =
+            m.homeClubId === team.clubId || m.awayClubId === team.clubId;
+          if (isUserMatch) {
+            myMatchId = m.id;
+            continue;
+          }
+          const homeClub =
+            findClub(m.leagueId, m.homeClubId) ??
+            findClubAnywhere(m.homeClubId);
+          const awayClub =
+            findClub(m.leagueId, m.awayClubId) ??
+            findClubAnywhere(m.awayClubId);
+          const homeFull = squadByClub.get(m.homeClubId) ?? [];
+          const awayFull = squadByClub.get(m.awayClubId) ?? [];
+          const homeAvailable = homeFull.filter(isAvailableForMatch);
+          const awayAvailable = awayFull.filter(isAvailableForMatch);
+          const homeForm = computeForm(playedSoFar, m.homeClubId, m.date);
+          const awayForm = computeForm(playedSoFar, m.awayClubId, m.date);
+          const capacity = homeClub ? stadiumCapacity(homeClub) : 20_000;
+          const homeFans = fansByClub.get(m.homeClubId) ?? null;
+          const awayFans = fansByClub.get(m.awayClubId) ?? null;
+          const matchPrice = resolveMatchTicketPrice({
+            match: m,
+            homeFans,
+            homeForm,
+            userClubId: team.clubId,
+            userTicketPrice: team.ticketPrice,
+          });
+          const att = computeAttendance({
+            homeFans,
+            awayFans,
+            capacity,
+            homeForm,
+            ticketPrice: matchPrice,
+          });
+          const result = simulateMatch({
+            homeClubId: m.homeClubId,
+            awayClubId: m.awayClubId,
+            homeForm,
+            awayForm,
+            homeRating: homeClub?.rating,
+            awayRating: awayClub?.rating,
+            homeSquad: homeAvailable,
+            awaySquad: awayAvailable,
+            homeFormation:
+              (m.homeClubId === team.clubId ? team.formation : undefined) ??
+              homeClub?.formation ??
+              "4-3-3",
+            awayFormation:
+              (m.awayClubId === team.clubId ? team.formation : undefined) ??
+              awayClub?.formation ??
+              "4-3-3",
+            crowdFactor: att.fillPct,
+          });
+          matchUpdates.push({
+            id: m.id,
+            patch: {
+              homeScore: result.homeScore,
+              awayScore: result.awayScore,
+              played: true,
+              events: result.events,
+              ratings: result.ratings,
+              stoppage: result.stoppage,
+              attendance: att.attendance,
+              capacity: att.capacity,
+            },
+          });
+          applyMatchGateBatched({
+            saveId,
+            match: m,
+            attendance: att.attendance,
+            price: matchPrice,
+            userClubId: team.clubId,
+            ctx: financeCtx,
+          });
+          for (const p of homeFull) suspensionParticipants.add(p.id);
+          for (const p of awayFull) suspensionParticipants.add(p.id);
+          for (const id of result.redCardPlayerIds) redCardIds.push(id);
+          playedToday.push({
+            ids: result.ratings.map((r) => r.playerId),
+            date: m.date,
+          });
+        }
+
+        // Mutações de jogadores em memória (suspensões + efeitos pós-jogo).
+        const playerDirty = applySuspensionUpdatesInPlace({
+          players: allPlayers,
+          redCardPlayerIds: redCardIds,
+          participantIds: suspensionParticipants,
+        });
+        const playerNotifications: QueuedPlayerNotification[] = [];
+        for (const entry of playedToday) {
+          const eff = applyMatchEffectsInPlace({
+            players: allPlayers,
+            playerIndex,
+            playedIds: entry.ids,
+            matchDate: entry.date,
+            saveId,
+            userClubId: team.clubId,
+          });
+          for (const id of eff.changed) playerDirty.add(id);
+          playerNotifications.push(...eff.notifications);
+        }
+
         await db.transaction(
           "rw",
           [db.saves, db.matches, db.players, db.finance, db.clubFinance],
           async () => {
-            const dueMatches = await db.matches
-              .where("[saveId+date]")
-              .equals([saveId, target])
-              .toArray();
-            if (dueMatches.length > 0) {
-              const playedSoFar = await db.matches
-                .where({ saveId })
-                .filter((m) => m.played)
-                .toArray();
-              const allPlayers = await db.players
-                .where({ saveId })
-                .toArray();
-              const squadByClub = new Map<string, Player[]>();
-              for (const p of allPlayers) {
-                const list = squadByClub.get(p.clubId) ?? [];
-                list.push(p);
-                squadByClub.set(p.clubId, list);
-              }
-
-              for (const m of dueMatches) {
-                if (m.played) continue;
-                const isUserMatch =
-                  m.homeClubId === team.clubId ||
-                  m.awayClubId === team.clubId;
-                if (isUserMatch) {
-                  // User matches are simulated only after the user enters the
-                  // match page and presses Assistir/Pular.
-                  myMatchId = m.id;
-                  continue;
-                }
-                const homeClub =
-                  findClub(m.leagueId, m.homeClubId) ??
-                  findClubAnywhere(m.homeClubId);
-                const awayClub =
-                  findClub(m.leagueId, m.awayClubId) ??
-                  findClubAnywhere(m.awayClubId);
-                const homeFull = squadByClub.get(m.homeClubId) ?? [];
-                const awayFull = squadByClub.get(m.awayClubId) ?? [];
-                const homeAvailable = homeFull.filter(
-                  (p) => (p.suspensionGames ?? 0) === 0,
-                );
-                const awayAvailable = awayFull.filter(
-                  (p) => (p.suspensionGames ?? 0) === 0,
-                );
-                const homeForm = computeForm(playedSoFar, m.homeClubId, m.date);
-                const awayForm = computeForm(playedSoFar, m.awayClubId, m.date);
-                const capacity = homeClub
-                  ? stadiumCapacity(homeClub)
-                  : 20_000;
-                const homeFans = await safeClubFans(saveId, m.homeClubId);
-                const awayFans = await safeClubFans(saveId, m.awayClubId);
-                const matchPrice = resolveMatchTicketPrice({
-                  match: m,
-                  homeFans: homeFans ?? null,
-                  homeForm,
-                  userClubId: team.clubId,
-                  userTicketPrice: team.ticketPrice,
-                });
-                const att = computeAttendance({
-                  homeFans: homeFans ?? null,
-                  awayFans: awayFans ?? null,
-                  capacity,
-                  homeForm,
-                  ticketPrice: matchPrice,
-                });
-                const result = simulateMatch({
-                  homeClubId: m.homeClubId,
-                  awayClubId: m.awayClubId,
-                  homeForm,
-                  awayForm,
-                  homeRating: homeClub?.rating,
-                  awayRating: awayClub?.rating,
-                  homeSquad: homeAvailable,
-                  awaySquad: awayAvailable,
-                  homeFormation:
-                    (m.homeClubId === team.clubId
-                      ? team.formation
-                      : undefined) ??
-                    homeClub?.formation ??
-                    "4-3-3",
-                  awayFormation:
-                    (m.awayClubId === team.clubId
-                      ? team.formation
-                      : undefined) ??
-                    awayClub?.formation ??
-                    "4-3-3",
-                  crowdFactor: att.fillPct,
-                });
-                await db.matches.update(m.id, {
-                  homeScore: result.homeScore,
-                  awayScore: result.awayScore,
-                  played: true,
-                  events: result.events,
-                  ratings: result.ratings,
-                  stoppage: result.stoppage,
-                  attendance: att.attendance,
-                  capacity: att.capacity,
-                });
-                await applyMatchGate({
-                  saveId,
-                  match: m,
-                  attendance: att.attendance,
-                  price: matchPrice,
-                  userClubId: team.clubId,
-                });
-                await applySuspensionUpdates({
-                  squadHome: homeFull,
-                  squadAway: awayFull,
-                  redCardPlayerIds: result.redCardPlayerIds,
-                });
-              }
+            for (const u of matchUpdates) {
+              await db.matches.update(u.id, u.patch);
+            }
+            if (playerDirty.size > 0) {
+              const toPut = allPlayers.filter((p) => playerDirty.has(p.id));
+              if (toPut.length > 0) await db.players.bulkPut(toPut);
+            }
+            if (financeCtx.userEntries.length > 0) {
+              await db.finance.bulkAdd(financeCtx.userEntries);
+            }
+            const cfChanged: ClubFinance[] = [];
+            for (const cf of financeCtx.byClubId.values()) {
+              const orig = initialClubFinanceCash.get(cf.id);
+              if (orig !== undefined && orig !== cf.cash) cfChanged.push(cf);
+            }
+            if (cfChanged.length > 0) {
+              await db.clubFinance.bulkPut(cfChanged);
             }
             await db.saves.update(saveId, {
               currentDate: target,
@@ -1019,6 +1501,16 @@ export const useGame = create<GameState>()(
             });
           },
         );
+
+        for (const n of playerNotifications) {
+          await pushNotification({
+            saveId: n.saveId,
+            date: n.date,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+          });
+        }
 
         const currentYear = new Date(target).getUTCFullYear();
         const league = findLeague(team.leagueId);
@@ -1042,27 +1534,23 @@ export const useGame = create<GameState>()(
           }
         }
 
-        if (save.midSeasonAiYear !== currentYear) {
-          const allMatches = await db.matches.where({ saveId }).toArray();
-          const playedCount = allMatches.filter((m) => m.played).length;
-          if (allMatches.length > 0 && playedCount >= allMatches.length / 2) {
-            if (league) {
-              const midClubIds = await getCompositionForLeague(
-                saveId,
-                league.id,
-              );
-              await runAiTransferRound({
-                saveId,
-                date: target,
-                league,
-                clubIds: midClubIds,
-                userClubId: team.clubId,
-              });
-              await db.saves.update(saveId, {
-                midSeasonAiYear: currentYear,
-              });
-            }
-          }
+        // Pregão da IA com cadência ~biweekly. Substitui o gate
+        // mid-season e roda em todas as datas em que ≥ N dias passaram desde
+        // a última rodada. Combina com `urgencyMultiplier`: começa do ano
+        // pechinchando, cresce a agressividade conforme dezembro se aproxima.
+        const lastRound = save.lastAiTransferDate ?? 0;
+        const sinceLast = target - lastRound;
+        const intervalMs = AI_TRANSFER_ROUND_INTERVAL_DAYS * ONE_DAY;
+        if (league && sinceLast >= intervalMs) {
+          const roundClubIds = await getCompositionForLeague(saveId, league.id);
+          await runAiTransferRound({
+            saveId,
+            date: target,
+            league,
+            clubIds: roundClubIds,
+            userClubId: team.clubId,
+          });
+          await db.saves.update(saveId, { lastAiTransferDate: target });
         }
 
         return { kind: "matchesPlayed", myMatchId };
@@ -1079,15 +1567,12 @@ export const useGame = create<GameState>()(
           .toArray();
         const allPlayers = await db.players
           .where({ saveId: m.saveId })
+          .filter((p) => !p.category || p.category === "pro")
           .toArray();
         const homeSquad = allPlayers.filter((p) => p.clubId === m.homeClubId);
         const awaySquad = allPlayers.filter((p) => p.clubId === m.awayClubId);
-        const homeAvailable = homeSquad.filter(
-          (p) => (p.suspensionGames ?? 0) === 0,
-        );
-        const awayAvailable = awaySquad.filter(
-          (p) => (p.suspensionGames ?? 0) === 0,
-        );
+        const homeAvailable = homeSquad.filter(isAvailableForMatch);
+        const awayAvailable = awaySquad.filter(isAvailableForMatch);
         const homeClub =
           findClub(m.leagueId, m.homeClubId) ??
           findClubAnywhere(m.homeClubId);
@@ -1152,11 +1637,36 @@ export const useGame = create<GameState>()(
           price: matchPrice,
           userClubId: team.clubId,
         });
-        await applySuspensionUpdates({
-          squadHome: homeSquad,
-          squadAway: awaySquad,
+        // Aplica suspensões + efeitos pós-jogo num único bulkPut.
+        const matchPlayers = [...homeSquad, ...awaySquad];
+        const matchPlayerIndex = new Map(matchPlayers.map((p) => [p.id, p]));
+        const participantIds = new Set(matchPlayers.map((p) => p.id));
+        const dirty = applySuspensionUpdatesInPlace({
+          players: matchPlayers,
           redCardPlayerIds: result.redCardPlayerIds,
+          participantIds,
         });
+        const eff = applyMatchEffectsInPlace({
+          players: matchPlayers,
+          playerIndex: matchPlayerIndex,
+          playedIds: result.ratings.map((r) => r.playerId),
+          matchDate: m.date,
+          saveId: m.saveId,
+          userClubId: team.clubId,
+        });
+        for (const id of eff.changed) dirty.add(id);
+        if (dirty.size > 0) {
+          await db.players.bulkPut(matchPlayers.filter((p) => dirty.has(p.id)));
+        }
+        for (const n of eff.notifications) {
+          await pushNotification({
+            saveId: n.saveId,
+            date: n.date,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+          });
+        }
 
         // Re-run afterAdvance so the cup bracket / etc. progresses now that
         // the user's match has been played.

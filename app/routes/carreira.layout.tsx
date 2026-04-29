@@ -104,7 +104,10 @@ export default function CarreiraLayout() {
           </Link>
           <Link
             to={`${base}/elenco`}
-            className={tabClass(path.startsWith(`${base}/elenco`))}
+            className={tabClass(
+              path.startsWith(`${base}/elenco`) ||
+                path.startsWith(`${base}/base`),
+            )}
           >
             Elenco
           </Link>
@@ -148,6 +151,7 @@ function isTemporadaPath(path: string, base: string): boolean {
     path.startsWith(`${base}/tabela`) ||
     path.startsWith(`${base}/status`) ||
     path.startsWith(`${base}/calendario`) ||
-    path.startsWith(`${base}/copa`)
+    path.startsWith(`${base}/copa`) ||
+    path.startsWith(`${base}/libertadores`)
   );
 }

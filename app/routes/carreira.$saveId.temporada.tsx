@@ -1,10 +1,21 @@
 import { Link, useOutletContext } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db, safeReadLeagueComposition, type Match, type Player } from "~/lib/db";
-import { CUP_ROUNDS } from "~/lib/competitions";
+import {
+  db,
+  hasTable,
+  type CompetitionEnrollment,
+  type Match,
+  type Player,
+} from "~/lib/db";
+import { safeReadLeagueComposition } from "~/lib/db";
 import { findClub, findClubAnywhere, findLeague } from "~/lib/leagues";
 import { computeStandings } from "~/lib/standings";
 import { computeSeasonStats } from "~/lib/season-stats";
+import {
+  computeInscriptions,
+  deriveEnrollmentsFromMatches,
+} from "~/lib/inscriptions";
+import { InscriptionCard } from "~/components/inscription-card";
 import type { CarreiraOutletContext } from "./carreira.layout";
 import type { Route } from "./+types/carreira.$saveId.temporada";
 
@@ -36,7 +47,6 @@ export default function SeasonHub() {
   const clubIds =
     composition?.clubIds ?? league?.clubs.map((c) => c.id) ?? [];
   const leagueMatches = matches.filter((m) => m.competition !== "cup");
-  const cupMatches = matches.filter((m) => m.competition === "cup");
   const standings = league ? computeStandings(leagueMatches, clubIds) : [];
   const top3 = standings.slice(0, 3);
   const relegationSlots = league?.relegationSlots ?? 0;
@@ -44,29 +54,37 @@ export default function SeasonHub() {
     relegationSlots > 0 ? standings.slice(-relegationSlots) : [];
   const relegationStartPosition = standings.length - relegationSlots + 1;
 
-  const cupRoundsScheduled = new Set(
-    cupMatches.map((m) => m.cupRound ?? m.round),
+  const currentYear = new Date(save.currentDate).getUTCFullYear();
+  const enrollments = useLiveQuery(
+    async () => {
+      if (!hasTable("enrollments")) return [] as CompetitionEnrollment[];
+      return db.enrollments
+        .where("[saveId+year]")
+        .equals([saveId, currentYear])
+        .toArray();
+    },
+    [saveId, currentYear],
+    [] as CompetitionEnrollment[],
   );
-  const latestCupRound = Math.max(0, ...cupRoundsScheduled);
-  const latestCupLabel =
-    CUP_ROUNDS.find((r: { round: number; label: string }) => r.round === latestCupRound)
-      ?.label ?? `Rodada ${latestCupRound}`;
-  const myCupMatch = cupMatches
-    .filter(
-      (m) =>
-        (m.cupRound ?? m.round) === latestCupRound &&
-        (m.homeClubId === team.clubId || m.awayClubId === team.clubId),
-    )
-    .sort((a, b) => a.date - b.date)[0];
-  const myCupOpponentId = myCupMatch
-    ? myCupMatch.homeClubId === team.clubId
-      ? myCupMatch.awayClubId
-      : myCupMatch.homeClubId
-    : null;
-  const myCupOpponent = myCupOpponentId
-    ? (findClub(team.leagueId, myCupOpponentId) ??
-      findClubAnywhere(myCupOpponentId))
-    : null;
+
+  const effectiveEnrollments =
+    enrollments.length > 0 || !league
+      ? enrollments
+      : deriveEnrollmentsFromMatches({
+          saveId,
+          team,
+          league,
+          year: currentYear,
+          matches,
+        });
+
+  const inscriptions = computeInscriptions({
+    matches,
+    team,
+    saveId,
+    enrollments: effectiveEnrollments,
+  });
+  const knockoutInscriptions = inscriptions.filter((i) => i.id !== "league");
 
   const stats = computeSeasonStats(matches);
   const playerById = new Map(players.map((p) => [p.id, p]));
@@ -81,7 +99,6 @@ export default function SeasonHub() {
 
   const playedCount = matches.filter((m) => m.played).length;
   const totalCount = matches.length;
-  const currentYear = new Date(save.currentDate).getUTCFullYear();
 
   return (
     <>
@@ -256,56 +273,6 @@ export default function SeasonHub() {
         </Link>
 
         <Link
-          to={`/carreira/${saveId}/copa`}
-          className="rounded-xl bg-[#3d1d4a]/80 border border-white/5 hover:bg-[#4a2658] transition overflow-hidden group"
-        >
-          <div className="flex items-center justify-between px-4 pt-3 pb-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-white/80 italic">
-              Copa do Brasil
-            </h2>
-            <span className="text-white/40 group-hover:text-pink-400 group-hover:translate-x-1 transition">
-              →
-            </span>
-          </div>
-          <div className="px-4 pb-4">
-            {latestCupRound === 0 ? (
-              <p className="py-6 text-center text-xs text-white/40">
-                Aguardando sorteio.
-              </p>
-            ) : (
-              <>
-                <div className="text-[10px] uppercase tracking-wider text-white/50">
-                  Rodada atual
-                </div>
-                <div className="font-semibold text-base">{latestCupLabel}</div>
-                {myCupMatch && myCupOpponent ? (
-                  <div className="flex items-center gap-2 text-xs text-white/70 mt-2">
-                    <span>vs</span>
-                    <div className="w-4 h-4 rounded-full border border-white/20 overflow-hidden flex shrink-0">
-                      <div
-                        className="flex-1"
-                        style={{ backgroundColor: myCupOpponent.primaryColor }}
-                      />
-                      <div
-                        className="flex-1"
-                        style={{ backgroundColor: myCupOpponent.secondaryColor }}
-                      />
-                    </div>
-                    <span className="truncate font-medium">
-                      {myCupOpponent.name}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="text-xs text-white/50 mt-2">
-                    Seu time não está mais na competição.
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </Link>
-
-        <Link
           to={`/carreira/${saveId}/calendario`}
           className="rounded-xl bg-[#3d1d4a]/80 border border-white/5 hover:bg-[#4a2658] transition overflow-hidden group"
         >
@@ -329,7 +296,17 @@ export default function SeasonHub() {
             </div>
           </div>
         </Link>
+
+        {knockoutInscriptions.map((ins) => (
+          <InscriptionCard key={ins.id} inscription={ins} />
+        ))}
       </div>
+
+      {knockoutInscriptions.length === 0 && (
+        <p className="text-xs text-white/50">
+          Nenhum mata-mata em disputa nesta temporada.
+        </p>
+      )}
     </>
   );
 }

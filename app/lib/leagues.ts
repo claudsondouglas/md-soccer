@@ -273,7 +273,7 @@ export const LEAGUES: League[] = [
         name: "Mirassol",
         primaryColor: "#FFD500",
         secondaryColor: "#000000",
-        rating: 0.1,
+        rating: 0.35,
         formation: "5-3-2",
       },
       {
@@ -313,7 +313,7 @@ export const LEAGUES: League[] = [
         name: "Red Bull Bragantino",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.45,
         formation: "4-3-3",
       },
       {
@@ -361,7 +361,7 @@ export const LEAGUES: League[] = [
         name: "Vitória",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.3,
+        rating: 0.42,
         formation: "4-4-2",
       },
       {
@@ -377,7 +377,7 @@ export const LEAGUES: League[] = [
         name: "Coritiba",
         primaryColor: "#005F36",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.42,
         formation: "4-4-2",
       },
       {
@@ -393,7 +393,7 @@ export const LEAGUES: League[] = [
         name: "Chapecoense",
         primaryColor: "#00A859",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.38,
         formation: "5-3-2",
       },
       {
@@ -401,7 +401,7 @@ export const LEAGUES: League[] = [
         name: "Remo",
         primaryColor: "#0033A0",
         secondaryColor: "#FFFFFF",
-        rating: 0.15,
+        rating: 0.32,
         formation: "4-4-2",
       },
     ],
@@ -420,7 +420,7 @@ export const LEAGUES: League[] = [
         name: "America-MG",
         primaryColor: "#00603F",
         secondaryColor: "#FFFFFF",
-        rating: 0.4,
+        rating: 0.5,
         formation: "4-3-3",
       },
       {
@@ -428,7 +428,7 @@ export const LEAGUES: League[] = [
         name: "Athletic Club",
         primaryColor: "#FFFFFF",
         secondaryColor: "#000000",
-        rating: 0.1,
+        rating: 0.3,
         formation: "4-4-2",
       },
       {
@@ -436,7 +436,7 @@ export const LEAGUES: League[] = [
         name: "Atlético-GO",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.35,
+        rating: 0.45,
         formation: "4-4-2",
       },
       {
@@ -444,7 +444,7 @@ export const LEAGUES: League[] = [
         name: "Avaí",
         primaryColor: "#0033A0",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.35,
         formation: "4-4-2",
       },
       {
@@ -452,7 +452,7 @@ export const LEAGUES: League[] = [
         name: "Botafogo-SP",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.4,
         formation: "4-4-2",
       },
       {
@@ -460,7 +460,7 @@ export const LEAGUES: League[] = [
         name: "Ceará",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.35,
+        rating: 0.45,
         formation: "5-3-2",
       },
       {
@@ -468,7 +468,7 @@ export const LEAGUES: League[] = [
         name: "CRB",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -476,7 +476,7 @@ export const LEAGUES: League[] = [
         name: "Criciúma",
         primaryColor: "#FFD500",
         secondaryColor: "#000000",
-        rating: 0.25,
+        rating: 0.36,
         formation: "4-4-2",
       },
       {
@@ -484,7 +484,7 @@ export const LEAGUES: League[] = [
         name: "Cuiabá",
         primaryColor: "#006437",
         secondaryColor: "#FFD500",
-        rating: 0.3,
+        rating: 0.4,
         formation: "5-3-2",
       },
       {
@@ -492,7 +492,7 @@ export const LEAGUES: League[] = [
         name: "Fortaleza",
         primaryColor: "#003DA5",
         secondaryColor: "#E30613",
-        rating: 0.4,
+        rating: 0.5,
         formation: "5-3-2",
       },
       {
@@ -500,7 +500,7 @@ export const LEAGUES: League[] = [
         name: "Goiás",
         primaryColor: "#00803F",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.4,
         formation: "4-4-2",
       },
       {
@@ -508,7 +508,7 @@ export const LEAGUES: League[] = [
         name: "Juventude",
         primaryColor: "#00803F",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "5-3-2",
       },
       {
@@ -516,7 +516,7 @@ export const LEAGUES: League[] = [
         name: "Londrina",
         primaryColor: "#0033A0",
         secondaryColor: "#FFFFFF",
-        rating: 0.15,
+        rating: 0.28,
         formation: "4-4-2",
       },
       {
@@ -524,7 +524,7 @@ export const LEAGUES: League[] = [
         name: "Náutico",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.15,
+        rating: 0.3,
         formation: "4-4-2",
       },
       {
@@ -532,7 +532,7 @@ export const LEAGUES: League[] = [
         name: "Novorizontino",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.25,
+        rating: 0.36,
         formation: "4-3-3",
       },
       {
@@ -540,7 +540,7 @@ export const LEAGUES: League[] = [
         name: "Operário-PR",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -548,7 +548,7 @@ export const LEAGUES: League[] = [
         name: "Ponte Preta",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.36,
         formation: "4-4-2",
       },
       {
@@ -556,7 +556,7 @@ export const LEAGUES: League[] = [
         name: "São Bernardo",
         primaryColor: "#FFD500",
         secondaryColor: "#000000",
-        rating: 0.15,
+        rating: 0.28,
         formation: "4-4-2",
       },
       {
@@ -564,7 +564,7 @@ export const LEAGUES: League[] = [
         name: "Sport",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.4,
+        rating: 0.5,
         formation: "4-4-2",
       },
       {
@@ -572,7 +572,7 @@ export const LEAGUES: League[] = [
         name: "Vila Nova",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
     ],
@@ -591,7 +591,7 @@ export const LEAGUES: League[] = [
         name: "Amazonas",
         primaryColor: "#0033A0",
         secondaryColor: "#FFFFFF",
-        rating: 0.15,
+        rating: 0.27,
         formation: "4-4-2",
       },
       {
@@ -599,7 +599,7 @@ export const LEAGUES: League[] = [
         name: "Anápolis",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.05,
+        rating: 0.2,
         formation: "5-3-2",
       },
       {
@@ -607,7 +607,7 @@ export const LEAGUES: League[] = [
         name: "Barra-SC",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.05,
+        rating: 0.2,
         formation: "4-4-2",
       },
       {
@@ -615,7 +615,7 @@ export const LEAGUES: League[] = [
         name: "Botafogo-PB",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.15,
+        rating: 0.27,
         formation: "4-4-2",
       },
       {
@@ -623,7 +623,7 @@ export const LEAGUES: League[] = [
         name: "Brusque",
         primaryColor: "#FFFFFF",
         secondaryColor: "#003DA5",
-        rating: 0.15,
+        rating: 0.27,
         formation: "4-3-3",
       },
       {
@@ -631,7 +631,7 @@ export const LEAGUES: League[] = [
         name: "Caxias",
         primaryColor: "#7E1B2C",
         secondaryColor: "#000000",
-        rating: 0.1,
+        rating: 0.23,
         formation: "4-4-2",
       },
       {
@@ -639,7 +639,7 @@ export const LEAGUES: League[] = [
         name: "Confiança",
         primaryColor: "#0033A0",
         secondaryColor: "#FFFFFF",
-        rating: 0.1,
+        rating: 0.23,
         formation: "5-3-2",
       },
       {
@@ -647,7 +647,7 @@ export const LEAGUES: League[] = [
         name: "Ferroviária",
         primaryColor: "#FFFFFF",
         secondaryColor: "#E30613",
-        rating: 0.2,
+        rating: 0.3,
         formation: "4-3-3",
       },
       {
@@ -655,7 +655,7 @@ export const LEAGUES: League[] = [
         name: "Figueirense",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -663,7 +663,7 @@ export const LEAGUES: League[] = [
         name: "Floresta",
         primaryColor: "#00803F",
         secondaryColor: "#FFFFFF",
-        rating: 0.05,
+        rating: 0.2,
         formation: "5-3-2",
       },
       {
@@ -671,7 +671,7 @@ export const LEAGUES: League[] = [
         name: "Guarani",
         primaryColor: "#00803F",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.3,
         formation: "4-4-2",
       },
       {
@@ -679,7 +679,7 @@ export const LEAGUES: League[] = [
         name: "Inter de Limeira",
         primaryColor: "#000000",
         secondaryColor: "#E30613",
-        rating: 0.1,
+        rating: 0.23,
         formation: "4-4-2",
       },
       {
@@ -687,7 +687,7 @@ export const LEAGUES: League[] = [
         name: "Itabaiana",
         primaryColor: "#003DA5",
         secondaryColor: "#FFFFFF",
-        rating: 0.05,
+        rating: 0.2,
         formation: "5-3-2",
       },
       {
@@ -695,7 +695,7 @@ export const LEAGUES: League[] = [
         name: "Ituano",
         primaryColor: "#000000",
         secondaryColor: "#E30613",
-        rating: 0.2,
+        rating: 0.3,
         formation: "4-3-3",
       },
       {
@@ -703,7 +703,7 @@ export const LEAGUES: League[] = [
         name: "Maranhão",
         primaryColor: "#E30613",
         secondaryColor: "#FFFFFF",
-        rating: 0.05,
+        rating: 0.2,
         formation: "4-4-2",
       },
       {
@@ -711,7 +711,7 @@ export const LEAGUES: League[] = [
         name: "Maringá",
         primaryColor: "#00803F",
         secondaryColor: "#FFFFFF",
-        rating: 0.1,
+        rating: 0.23,
         formation: "4-4-2",
       },
       {
@@ -719,7 +719,7 @@ export const LEAGUES: League[] = [
         name: "Paysandu",
         primaryColor: "#003DA5",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.38,
         formation: "4-3-3",
       },
       {
@@ -727,7 +727,7 @@ export const LEAGUES: League[] = [
         name: "Santa Cruz",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -735,7 +735,7 @@ export const LEAGUES: League[] = [
         name: "Volta Redonda",
         primaryColor: "#000000",
         secondaryColor: "#FFD500",
-        rating: 0.1,
+        rating: 0.23,
         formation: "4-4-2",
       },
       {
@@ -743,7 +743,7 @@ export const LEAGUES: League[] = [
         name: "Ypiranga-RS",
         primaryColor: "#E30613",
         secondaryColor: "#000000",
-        rating: 0.1,
+        rating: 0.23,
         formation: "5-3-2",
       },
     ],
@@ -762,7 +762,7 @@ export const LEAGUES: League[] = [
         name: "Aldosivi",
         primaryColor: "#FFD500",
         secondaryColor: "#00603F",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -794,7 +794,7 @@ export const LEAGUES: League[] = [
         name: "Barracas Central",
         primaryColor: "#FFFFFF",
         secondaryColor: "#C8102E",
-        rating: 0.25,
+        rating: 0.36,
         formation: "5-3-2",
       },
       {
@@ -818,7 +818,7 @@ export const LEAGUES: League[] = [
         name: "Central Córdoba",
         primaryColor: "#000000",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.4,
         formation: "4-4-2",
       },
       {
@@ -834,7 +834,7 @@ export const LEAGUES: League[] = [
         name: "Deportivo Riestra",
         primaryColor: "#FFFFFF",
         secondaryColor: "#000000",
-        rating: 0.25,
+        rating: 0.36,
         formation: "5-3-2",
       },
       {
@@ -842,7 +842,7 @@ export const LEAGUES: League[] = [
         name: "Estudiantes de Río Cuarto",
         primaryColor: "#C8102E",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.32,
         formation: "4-4-2",
       },
       {
@@ -866,7 +866,7 @@ export const LEAGUES: League[] = [
         name: "Gimnasia de Mendoza",
         primaryColor: "#003DA5",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.36,
         formation: "5-3-2",
       },
       {
@@ -890,7 +890,7 @@ export const LEAGUES: League[] = [
         name: "Independiente Rivadavia",
         primaryColor: "#003DA5",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.4,
         formation: "4-4-2",
       },
       {
@@ -922,7 +922,7 @@ export const LEAGUES: League[] = [
         name: "Platense",
         primaryColor: "#6B3F1F",
         secondaryColor: "#FFFFFF",
-        rating: 0.35,
+        rating: 0.42,
         formation: "4-4-2",
       },
       {
@@ -962,7 +962,7 @@ export const LEAGUES: League[] = [
         name: "Sarmiento",
         primaryColor: "#00603F",
         secondaryColor: "#FFFFFF",
-        rating: 0.3,
+        rating: 0.4,
         formation: "5-3-2",
       },
       {
@@ -1013,7 +1013,7 @@ export const LEAGUES: League[] = [
         name: "Albion",
         primaryColor: "#C8102E",
         secondaryColor: "#FFFFFF",
-        rating: 0.2,
+        rating: 0.3,
         formation: "5-3-2",
       },
       {
@@ -1029,7 +1029,7 @@ export const LEAGUES: League[] = [
         name: "Central Español",
         primaryColor: "#C8102E",
         secondaryColor: "#003DA5",
-        rating: 0.2,
+        rating: 0.3,
         formation: "5-3-2",
       },
       {
@@ -1125,7 +1125,7 @@ export const LEAGUES: League[] = [
         name: "Progreso",
         primaryColor: "#5B2C6F",
         secondaryColor: "#C8102E",
-        rating: 0.25,
+        rating: 0.32,
         formation: "5-3-2",
       },
       {
@@ -1184,7 +1184,7 @@ export const LEAGUES: League[] = [
         name: "Deportes Concepción",
         primaryColor: "#5B2C6F",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.35,
         formation: "5-3-2",
       },
       {
@@ -1200,7 +1200,7 @@ export const LEAGUES: League[] = [
         name: "Deportes Limache",
         primaryColor: "#5B2C6F",
         secondaryColor: "#FFFFFF",
-        rating: 0.25,
+        rating: 0.35,
         formation: "5-3-2",
       },
       {
@@ -1321,12 +1321,13 @@ export function findClub(leagueId: string, clubId: string): Club | undefined {
   return findLeague(leagueId)?.clubs.find((c) => c.id === clubId);
 }
 
+const CLUB_BY_ID = new Map<string, Club>();
+for (const l of LEAGUES) {
+  for (const c of l.clubs) CLUB_BY_ID.set(c.id, c);
+}
+
 export function findClubAnywhere(clubId: string): Club | undefined {
-  for (const l of LEAGUES) {
-    const found = l.clubs.find((c) => c.id === clubId);
-    if (found) return found;
-  }
-  return undefined;
+  return CLUB_BY_ID.get(clubId);
 }
 
 const STADIUM_MIN = 10_000;

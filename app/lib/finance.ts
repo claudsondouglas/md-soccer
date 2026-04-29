@@ -2,16 +2,17 @@ import type { FinanceEntry } from "./db";
 import type { Club } from "./leagues";
 
 /**
- * Receita anual base do clube derivada do rating: rating 1.0 = R$ 1 bi,
- * rating 0 = R$ 0 (na prática, piso pequeno). Curva quase-linear com leve
- * compressão para clubes muito grandes.
+ * Receita anual "estatutária" do clube — TV, cotas regionais, sócio-
+ * torcedor: o que NÃO está modelado em outros fluxos (patrocínio, bilheteria,
+ * premiação, transferência). Fica metade do que era na primeira versão pra
+ * dar espaço aos patrocínios da IA, que agora são creditados de verdade.
  *
- * Esta receita NÃO inclui patrocínios — eles entram via contratos próprios.
+ * Em termos de calibração: rating 1.0 ≈ R$ 500M/ano de "outros"; rating 0
+ * ≈ R$ 2.5M (piso). Curva linear.
  */
 export function annualRevenue(club: Club): number {
   const r = Math.max(0, Math.min(1, club.rating));
-  // Pequeno piso (R$ 5M) para clubes pequenos terem caixa básico.
-  const base = 5_000_000 + r * 1_000_000_000;
+  const base = 2_500_000 + r * 500_000_000;
   return Math.round(base);
 }
 

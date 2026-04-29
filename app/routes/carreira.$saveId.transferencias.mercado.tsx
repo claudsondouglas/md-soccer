@@ -3,10 +3,13 @@ import { Link, useOutletContext } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   db,
+  hasTable,
   safeReadAllCompositions,
   type FinanceEntry,
   type Player,
   type PlayerPosition,
+  type ScoutKnowledge,
+  type ScoutReport,
 } from "~/lib/db";
 import {
   findClub,
@@ -133,7 +136,11 @@ export default function MarketPage() {
     [] as FinanceEntry[],
   );
   const players = useLiveQuery(
-    async () => db.players.where({ saveId }).toArray(),
+    async () =>
+      db.players
+        .where({ saveId })
+        .filter((p) => !p.category || p.category === "pro")
+        .toArray(),
     [saveId],
     [] as Player[],
   );
@@ -142,6 +149,23 @@ export default function MarketPage() {
     [saveId],
     [],
   );
+  const reports = useLiveQuery(
+    async () => {
+      if (!hasTable("scoutReports")) return [];
+      return db.scoutReports
+        .where("[saveId+clubId]")
+        .equals([saveId, team.clubId])
+        .toArray();
+    },
+    [saveId, team.clubId],
+    [] as ScoutReport[],
+  );
+  const reportByPlayerId = useMemo(() => {
+    const map = new Map<string, ScoutReport>();
+    for (const r of reports) map.set(r.playerId, r);
+    return map;
+  }, [reports]);
+  const [showUnknown, setShowUnknown] = useState(false);
 
   const cash = finance.reduce((s, e) => s + e.amount, 0);
   const myClub = findClub(team.leagueId, team.clubId);
@@ -196,6 +220,10 @@ export default function MarketPage() {
   const filtered = useMemo(() => {
     const q = applied.search.trim().toLowerCase();
     return rows.filter((r) => {
+      // Filtro de scout: por padrão esconde quem o clube não conhece (nível 0).
+      const level = (reportByPlayerId.get(r.player.id)?.knowledgeLevel ?? 0) as
+        | ScoutKnowledge;
+      if (!showUnknown && level === 0) return false;
       if (applied.listing === "listed" && !r.player.listed) return false;
       if (applied.pos !== "ALL" && r.player.position !== applied.pos)
         return false;
@@ -223,7 +251,7 @@ export default function MarketPage() {
       if (q && !r.player.name.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [rows, applied, team.leagueId]);
+  }, [rows, applied, team.leagueId, reportByPlayerId, showUnknown]);
 
   const sorted = useMemo(() => {
     const out = [...filtered];
@@ -397,6 +425,19 @@ export default function MarketPage() {
             />
           </FilterGroup>
 
+          <FilterGroup label="Olheiros">
+            <PillButton
+              label="Conhecidos"
+              active={!showUnknown}
+              onClick={() => setShowUnknown(false)}
+            />
+            <PillButton
+              label="Mostrar todos"
+              active={showUnknown}
+              onClick={() => setShowUnknown(true)}
+            />
+          </FilterGroup>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <RangeInput
               label="Idade"
@@ -551,18 +592,10 @@ export default function MarketPage() {
                         {p.age}
                       </td>
                       <td className="text-right px-2 py-2.5 font-bold tabular-nums">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <span>{p.overall}</span>
-                          {p.potential != null &&
-                            p.potential > p.overall && (
-                              <span
-                                className="text-[9px] uppercase tracking-wider font-bold text-emerald-300 tabular-nums"
-                                title={`Potencial ${p.potential}`}
-                              >
-                                ↑{p.potential}
-                              </span>
-                            )}
-                        </div>
+                        <ScoutedOvrCell
+                          player={p}
+                          report={reportByPlayerId.get(p.id) ?? null}
+                        />
                       </td>
                       <td
                         className={`text-right px-3 py-2.5 tabular-nums ${
@@ -605,6 +638,58 @@ export default function MarketPage() {
         />
       )}
     </>
+  );
+}
+
+function ScoutedOvrCell({
+  player,
+  report,
+}: {
+  player: Player;
+  report: ScoutReport | null;
+}) {
+  const level = (report?.knowledgeLevel ?? 0) as ScoutKnowledge;
+  if (level === 0) {
+    return <span className="text-white/30 text-xs">??</span>;
+  }
+  if (level === 3) {
+    return (
+      <div className="flex items-center justify-end gap-1.5">
+        <span>{player.overall}</span>
+        {player.potential != null && player.potential > player.overall && (
+          <span
+            className="text-[9px] uppercase tracking-wider font-bold text-emerald-300 tabular-nums"
+            title={`Potencial ${player.potential}`}
+          >
+            ↑{player.potential}
+          </span>
+        )}
+      </div>
+    );
+  }
+  // Nível 1/2: mostra OVR percebido + potential como faixa.
+  const ovr = report?.perceivedOverall ?? player.overall;
+  const pot = report?.perceivedPotential ?? null;
+  const potentialBand =
+    pot != null
+      ? level === 1
+        ? `${Math.max(50, pot - 5)}–${Math.min(99, pot + 5)}`
+        : `${Math.max(50, pot - 2)}–${Math.min(99, pot + 2)}`
+      : null;
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      <span className="text-white/85" title={`Conhecimento nível ${level}`}>
+        ~{ovr}
+      </span>
+      {potentialBand && (
+        <span
+          className="text-[9px] uppercase tracking-wider font-bold text-emerald-300/80 tabular-nums"
+          title="Faixa de potencial percebida"
+        >
+          ↑{potentialBand}
+        </span>
+      )}
+    </div>
   );
 }
 

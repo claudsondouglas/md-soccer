@@ -1,6 +1,6 @@
 import { db, type Match } from "../db";
 import { formatCompact } from "../finance";
-import { findClub, findClubAnywhere } from "../leagues";
+import { findClub, findClubAnywhere, homeLeagueOf } from "../leagues";
 import { firstSaturdayOfYear } from "../schedule";
 import {
   EMPTY_RESULT,
@@ -10,6 +10,21 @@ import {
   type CompetitionStrategy,
   type QueuedNotification,
 } from "./types";
+
+export function cupNameForCountry(country: string): string {
+  switch (country) {
+    case "Brasil":
+      return "Copa do Brasil";
+    case "Argentina":
+      return "Copa Argentina";
+    case "Chile":
+      return "Copa Chile";
+    case "Uruguai":
+      return "Copa Uruguai";
+    default:
+      return `Copa ${country}`;
+  }
+}
 
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
@@ -183,16 +198,50 @@ function resolvePairs(matches: Match[]): ResolvedPair[] {
   return resolved;
 }
 
+/**
+ * Filtra os clubes do contexto para conter apenas clubes do mesmo país do
+ * torneio (defesa contra contaminação cross-country) e ordena por rating.
+ */
+function eligibleSorted(ctx: CompetitionContext) {
+  return ctx.clubIds
+    .map((id) => findClubAnywhere(id))
+    .filter((c): c is NonNullable<ReturnType<typeof findClubAnywhere>> =>
+      Boolean(c),
+    )
+    .filter((c) => homeLeagueOf(c.id)?.country === ctx.league.country)
+    .sort((a, b) => b.rating - a.rating);
+}
+
 export class CupCompetition implements CompetitionStrategy {
   id = "cup";
-  name = "Copa do Brasil";
+  name = "Copa Nacional";
 
   generateSeason(ctx: CompetitionContext) {
-    const ratedClubs = ctx.clubIds
-      .map((id) => findClubAnywhere(id))
-      .filter((c): c is NonNullable<typeof c> => Boolean(c));
-    const sorted = [...ratedClubs].sort((a, b) => b.rating - a.rating);
-    const r1Clubs = shuffle(sorted.slice(SEED_BYES));
+    const sorted = eligibleSorted(ctx);
+    if (sorted.length < 2) return [];
+
+    // Liga de 16 clubes: pula a primeira fase, todos vão direto às oitavas.
+    if (sorted.length === 16) {
+      const shuffled = shuffle(sorted.map((c) => c.id));
+      const pairs: { home: string; away: string }[] = [];
+      for (let i = 0; i < shuffled.length; i += 2) {
+        const home = shuffled[i];
+        const away = shuffled[i + 1];
+        if (!home || !away) continue;
+        pairs.push({ home, away });
+      }
+      return buildRoundMatches({
+        saveId: ctx.saveId,
+        leagueId: ctx.league.id,
+        year: ctx.year,
+        round: 2,
+        pairs,
+      });
+    }
+
+    // Caso geral: pega top-20 (12 cabeças-de-chave + 8 na primeira fase).
+    const top = sorted.slice(0, 20);
+    const r1Clubs = shuffle(top.slice(SEED_BYES));
     const pairs: { home: string; away: string }[] = [];
     for (let i = 0; i < r1Clubs.length; i += 2) {
       const home = r1Clubs[i];
@@ -213,16 +262,24 @@ export class CupCompetition implements CompetitionStrategy {
     ctx: CompetitionContext,
     target: number,
   ): Promise<CompetitionResult> {
+    const cupName = cupNameForCountry(ctx.league.country);
     const playedAtTarget = await db.matches
       .where("[saveId+date]")
       .equals([ctx.saveId, target])
-      .filter((m) => m.competition === "cup" && m.played)
+      .filter(
+        (m) =>
+          m.competition === "cup" &&
+          m.leagueId === ctx.league.id &&
+          m.played,
+      )
       .toArray();
     if (playedAtTarget.length === 0) return EMPTY_RESULT;
 
     const allCup = await db.matches
       .where({ saveId: ctx.saveId })
-      .filter((m) => m.competition === "cup")
+      .filter(
+        (m) => m.competition === "cup" && m.leagueId === ctx.league.id,
+      )
       .toArray();
     const byRound = new Map<number, Match[]>();
     for (const m of allCup) {
@@ -261,8 +318,8 @@ export class CupCompetition implements CompetitionStrategy {
             clubId: p.loserId,
             amount: loserAmount,
             description: isFinal
-              ? `Copa do Brasil ${ctx.year} · Vice`
-              : `Copa do Brasil ${ctx.year} · Eliminado nas ${cupRoundLabel(round)}`,
+              ? `${cupName} ${ctx.year} · Vice`
+              : `${cupName} ${ctx.year} · Eliminado nas ${cupRoundLabel(round)}`,
             year: ctx.year,
           });
         }
@@ -270,7 +327,7 @@ export class CupCompetition implements CompetitionStrategy {
           result.payments!.push({
             clubId: p.winnerId,
             amount: CUP_CHAMPION_PRIZE,
-            description: `Copa do Brasil ${ctx.year} · Campeão`,
+            description: `${cupName} ${ctx.year} · Campeão`,
             year: ctx.year,
           });
         }
@@ -278,15 +335,15 @@ export class CupCompetition implements CompetitionStrategy {
           result.notifications!.push({
             type: "system",
             title: isFinal
-              ? "Copa do Brasil: Vice"
-              : `Copa do Brasil: Eliminado nas ${cupRoundLabel(round)}`,
+              ? `${cupName}: Vice`
+              : `${cupName}: Eliminado nas ${cupRoundLabel(round)}`,
             body: `Premiação ${formatCompact(loserAmount)}`,
           });
         }
         if (isFinal && p.winnerId === ctx.userClubId) {
           result.notifications!.push({
             type: "system",
-            title: "Copa do Brasil: Campeão!",
+            title: `${cupName}: Campeão!`,
             body: `Premiação ${formatCompact(CUP_CHAMPION_PRIZE)}`,
           });
         }
@@ -299,12 +356,7 @@ export class CupCompetition implements CompetitionStrategy {
 
         let entrants: string[];
         if (nextRound === 2) {
-          const ratedClubs = ctx.clubIds
-            .map((id) => findClubAnywhere(id))
-            .filter((c): c is NonNullable<typeof c> => Boolean(c));
-          const sorted = [...ratedClubs].sort(
-            (a, b) => b.rating - a.rating,
-          );
+          const sorted = eligibleSorted(ctx).slice(0, 20);
           const byes = sorted.slice(0, SEED_BYES).map((c) => c.id);
           entrants = [...byes, ...winners];
         } else {
@@ -336,7 +388,7 @@ export class CupCompetition implements CompetitionStrategy {
           .join(" · ");
         result.notifications!.push({
           type: "draw",
-          title: `Sorteio Copa do Brasil — ${def.label}`,
+          title: `Sorteio ${cupName} — ${def.label}`,
           body: nextRound === CUP_FINAL_ROUND ? `Final: ${pairsText}` : pairsText,
         });
       }

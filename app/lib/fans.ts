@@ -3,6 +3,7 @@ import {
   findClubAnywhere,
   getCountryPyramid,
   LEAGUES,
+  LIBERTADORES_LEAGUE_ID,
   type Club,
   type League,
 } from "./leagues";
@@ -336,7 +337,10 @@ async function detectCupChampions(
   const out = new Map<string, CupChampionInfo>();
   // Cup matches use the user's leagueId, but we want to attribute by country.
   const cupMatches = matches.filter(
-    (m) => m.competition === "cup" && m.played,
+    (m) =>
+      m.competition === "cup" &&
+      m.leagueId !== LIBERTADORES_LEAGUE_ID &&
+      m.played,
   );
   if (cupMatches.length === 0) return out;
   // Final round = max round within cup matches.

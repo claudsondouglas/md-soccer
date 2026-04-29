@@ -4,6 +4,7 @@ import { db, type Player, type PlayerPosition } from "~/lib/db";
 import { findLeague } from "~/lib/leagues";
 import { formatCompact } from "~/lib/finance";
 import { playerValue } from "~/lib/values";
+import { conditionOf, INJURY_LABEL } from "~/lib/injuries";
 import { PlayerAvatar } from "~/components/player-avatar";
 import type { CarreiraOutletContext } from "./carreira.layout";
 import type { Route } from "./+types/carreira.$saveId.elenco.jogadores";
@@ -29,6 +30,7 @@ export default function SquadPlayersPage() {
       db.players
         .where("[saveId+clubId]")
         .equals([saveId, team.clubId])
+        .filter((p) => !p.category || p.category === "pro")
         .toArray(),
     [saveId, team.clubId],
     [] as Player[],
@@ -67,6 +69,7 @@ export default function SquadPlayersPage() {
                 <th className="text-left px-3 py-3 font-bold">Jogador</th>
                 <th className="text-right px-2 py-3 font-bold w-10">Idade</th>
                 <th className="text-right px-2 py-3 font-bold w-12">OVR</th>
+                <th className="text-right px-2 py-3 font-bold w-12">Cond</th>
                 <th className="text-right px-3 py-3 font-bold w-28">Salário</th>
                 <th className="text-right px-3 py-3 font-bold w-28">Valor</th>
               </tr>
@@ -75,7 +78,7 @@ export default function SquadPlayersPage() {
               {sortedPlayers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-3 py-8 text-center text-sm text-white/40"
                   >
                     Sem jogadores cadastrados.
@@ -105,7 +108,7 @@ function renderGrouped(
       rows.push(
         <tr key={`group-${p.position}`} className="bg-black/30">
           <td
-            colSpan={6}
+            colSpan={7}
             className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white/50"
           >
             {POSITION_LABEL[p.position]}
@@ -157,6 +160,11 @@ function PlayerRow({
                 </span>
               )}
             </div>
+            {player.injury && (
+              <div className="text-[10px] text-rose-300 mt-0.5">
+                {INJURY_LABEL[player.injury.type]} · {Math.ceil(player.injury.daysRemaining)}d
+              </div>
+            )}
           </div>
         </Link>
       </td>
@@ -175,6 +183,9 @@ function PlayerRow({
             </span>
           )}
         </div>
+      </td>
+      <td className="text-right px-2 py-2.5">
+        <ConditionChip player={player} />
       </td>
       <td className="text-right px-3 py-2.5 tabular-nums">
         {player.salary > 0 ? (
@@ -198,6 +209,36 @@ function PlayerRow({
         </span>
       </td>
     </tr>
+  );
+}
+
+function ConditionChip({ player }: { player: Player }) {
+  if (player.injury) {
+    return (
+      <span
+        className="inline-block tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded border bg-rose-500/15 text-rose-300 border-rose-500/40"
+        title="Lesionado"
+      >
+        OUT
+      </span>
+    );
+  }
+  const cond = conditionOf(player);
+  const cls =
+    cond >= 85
+      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+      : cond >= 70
+        ? "bg-white/10 text-white/80 border-white/20"
+        : cond >= 50
+          ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+          : "bg-rose-500/15 text-rose-300 border-rose-500/30";
+  return (
+    <span
+      className={`inline-block tabular-nums text-xs font-bold px-2 py-0.5 rounded border ${cls}`}
+      title={`Condition ${cond}`}
+    >
+      {cond}
+    </span>
   );
 }
 

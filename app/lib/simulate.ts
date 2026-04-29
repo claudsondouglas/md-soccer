@@ -6,6 +6,7 @@ import type {
   PlayerPosition,
 } from "./db";
 import { splitSquad } from "./formations";
+import { effectiveStatFactor } from "./injuries";
 import type { Formation } from "./leagues";
 
 export interface SimulationResult {
@@ -342,9 +343,18 @@ function computeAttackIndex(team: TeamState): number {
   const fws = team.starters.filter((p) => p.position === "FW");
   const mfs = team.starters.filter((p) => p.position === "MF");
   const dfs = team.starters.filter((p) => p.position === "DF");
-  const fwAttack = avg(fws, (p) => (p.fin + p.rit) / 2);
-  const mfPass = avg(mfs, (p) => (p.pas + p.con) / 2);
-  const dfDef = avg(dfs, (p) => (p.def + p.fis) / 2);
+  const fwAttack = avg(
+    fws,
+    (p) => ((p.fin + p.rit) / 2) * effectiveStatFactor(p),
+  );
+  const mfPass = avg(
+    mfs,
+    (p) => ((p.pas + p.con) / 2) * effectiveStatFactor(p),
+  );
+  const dfDef = avg(
+    dfs,
+    (p) => ((p.def + p.fis) / 2) * effectiveStatFactor(p),
+  );
   let total =
     0.55 * fwAttack +
     0.3 * mfPass +
@@ -360,9 +370,17 @@ function computeDefenseIndex(team: TeamState): number {
   const dfs = team.starters.filter((p) => p.position === "DF");
   const mfs = team.starters.filter((p) => p.position === "MF");
   const gk = team.starters.find((p) => p.position === "GK");
-  const dfDef = avg(dfs, (p) => (p.def + p.fis) / 2);
-  const mfBalance = avg(mfs, (p) => (p.def + p.con) / 2);
-  const gkRating = gk ? (gk.gl + gk.con) / 2 : 60;
+  const dfDef = avg(
+    dfs,
+    (p) => ((p.def + p.fis) / 2) * effectiveStatFactor(p),
+  );
+  const mfBalance = avg(
+    mfs,
+    (p) => ((p.def + p.con) / 2) * effectiveStatFactor(p),
+  );
+  const gkRating = gk
+    ? ((gk.gl + gk.con) / 2) * effectiveStatFactor(gk)
+    : 60;
   let total =
     0.55 * dfDef +
     0.2 * mfBalance +

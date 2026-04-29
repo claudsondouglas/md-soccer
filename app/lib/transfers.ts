@@ -1,14 +1,20 @@
 import {
   db,
+  hasTable,
   type FinanceEntry,
   type Match,
   type Player,
   type PlayerPosition,
   type Transfer,
+  type TransferOffer,
 } from "./db";
 import { findClub, findClubAnywhere, type Club, type League } from "./leagues";
 import { formatCompact } from "./finance";
-import { pushNotification } from "./notifications";
+import {
+  pushNotification,
+  pushTransferOfferLetter,
+  resolveNotificationsForOffer,
+} from "./notifications";
 import { effectivePrice } from "./values";
 import { contractEndAt, expectedSalary } from "./salary";
 
@@ -23,6 +29,34 @@ const POOR_FORM_THRESHOLD = 6.0;
 const FORM_MIN_MATCHES = 3;
 const POSITION_GAP_TRIGGER = 3;
 const MIN_SQUAD_SIZE = 18;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+/** Quanto tempo a oferta de IA fica em pé na caixa do usuário. */
+const TRANSFER_OFFER_LIFETIME_DAYS = 14;
+/** Janela mínima entre rodadas automáticas da IA. */
+export const AI_TRANSFER_ROUND_INTERVAL_DAYS = 14;
+
+/**
+ * Multiplicador de preço pela posição da janela de transferências.
+ * Mês 1–3: IA está pechinchando (lowball ~85%).
+ * Mês 4–9: oferta justa.
+ * Mês 10–12: IA pressiona, paga acima do mercado pra fechar antes do fim.
+ */
+export function urgencyMultiplier(currentDate: number): number {
+  const month = new Date(currentDate).getUTCMonth();
+  if (month <= 2) return 0.85;
+  if (month <= 8) return 1.0;
+  if (month <= 10) return 1.05;
+  return 1.12;
+}
+
+/**
+ * Heurística do "perfil de venda" do clube. Caixa baixo (relativo à média da
+ * liga) → leiloa pra quem oferece mais. Caixa folgado → favorece a melhor
+ * estrutura (manter elenco). Implementação v1: pondera pelo caixa relativo.
+ */
+interface SellerProfile {
+  cashRatio: number; // 0..1, 0 = quebrado relativo à liga, 1 = mais rico
+}
 
 export interface ExecuteTransferInput {
   saveId: string;
@@ -217,13 +251,65 @@ function analyzeClub(
   };
 }
 
+interface Proposal {
+  buyerId: string;
+  buyerRating: number;
+  sellerId: string;
+  sellerRating: number;
+  player: Player;
+  position: PlayerPosition;
+  /** Preço base (effectivePrice × urgencyMultiplier). */
+  price: number;
+  /** Quanto o jogador supera a média da posição do comprador (desempate). */
+  fitScore: number;
+}
+
+function computeSellerProfiles(
+  cashByClub: Map<string, number>,
+  clubIds: string[],
+): Map<string, SellerProfile> {
+  const cashes = clubIds
+    .map((id) => cashByClub.get(id) ?? 0)
+    .filter((c) => Number.isFinite(c));
+  if (cashes.length === 0) return new Map();
+  const max = Math.max(...cashes, 1);
+  const result = new Map<string, SellerProfile>();
+  for (const id of clubIds) {
+    const cash = cashByClub.get(id) ?? 0;
+    result.set(id, { cashRatio: Math.max(0, Math.min(1, cash / max)) });
+  }
+  return result;
+}
+
+/**
+ * Ordena propostas competidoras pelo critério do vendedor:
+ * - Vendedor com caixa apertado (cashRatio < 0.3): cash imediato vence.
+ * - Vendedor folgado: prefere a oferta com maior `fitScore × price` (qualidade
+ *   estrutural pra liga + cash).
+ * Em ambos os casos preço é o desempate principal.
+ */
+function pickWinningProposal(
+  proposals: Proposal[],
+  profile: SellerProfile,
+): Proposal {
+  const sorted = [...proposals].sort((a, b) => {
+    if (profile.cashRatio < 0.3) {
+      return b.price - a.price;
+    }
+    const aScore = a.price * (1 + a.fitScore * 0.05);
+    const bScore = b.price * (1 + b.fitScore * 0.05);
+    return bScore - aScore;
+  });
+  return sorted[0];
+}
+
 export async function runAiTransferRound(input: {
   saveId: string;
   date: number;
   league: League;
   clubIds: string[];
   userClubId: string;
-}): Promise<number> {
+}): Promise<{ executed: number; offersToUser: number }> {
   const finances = await db.clubFinance
     .where({ saveId: input.saveId })
     .toArray();
@@ -234,6 +320,8 @@ export async function runAiTransferRound(input: {
     .toArray();
   const playersByClub = new Map<string, Player[]>();
   for (const p of allPlayers) {
+    // Categorias de base não entram no mercado de transferências.
+    if (p.category && p.category !== "pro") continue;
     const list = playersByClub.get(p.clubId) ?? [];
     list.push(p);
     playersByClub.set(p.clubId, list);
@@ -246,6 +334,7 @@ export async function runAiTransferRound(input: {
     .map((id) => findClubAnywhere(id))
     .filter((c): c is Club => Boolean(c));
   const aiClubs = leagueClubs.filter((c) => c.id !== input.userClubId);
+  const userClub = leagueClubs.find((c) => c.id === input.userClubId);
   const ratingByClub = new Map(leagueClubs.map((c) => [c.id, c.rating]));
 
   function rebuildAnalysis(clubId: string): ClubAnalysis {
@@ -259,8 +348,12 @@ export async function runAiTransferRound(input: {
 
   const analyses = new Map<string, ClubAnalysis>();
   for (const c of aiClubs) analyses.set(c.id, rebuildAnalysis(c.id));
+  if (userClub) analyses.set(userClub.id, rebuildAnalysis(userClub.id));
 
+  // AI marca seus próprios sellCandidates como `listed`. Não mexe na lista do
+  // usuário — a vontade dele de listar continua valendo.
   for (const an of analyses.values()) {
+    if (an.clubId === input.userClubId) continue;
     const sellSet = new Set(an.sellCandidates.map((p) => p.id));
     for (const p of an.squad) {
       const shouldList = sellSet.has(p.id);
@@ -271,91 +364,249 @@ export async function runAiTransferRound(input: {
     }
   }
 
+  const urgency = urgencyMultiplier(input.date);
+
+  // FASE 1: cada AI declara intenção em todas as posições fracas, gerando
+  // propostas para os melhores candidatos da liga (incluindo o usuário).
+  const proposalsByPlayer = new Map<string, Proposal[]>();
   const buyOrder = [...aiClubs].sort(() => Math.random() - 0.5);
-  let executed = 0;
 
   for (const buyer of buyOrder) {
-    let buyerAn = analyses.get(buyer.id);
+    const buyerAn = analyses.get(buyer.id);
     if (!buyerAn) continue;
+    const buyerCash = cashByClub.get(buyer.id) ?? 0;
 
     for (const pos of buyerAn.weakPositions) {
-      let bestOption: {
-        sellerId: string;
+      let bestCandidate: {
+        seller: Club;
         player: Player;
         price: number;
+        fitScore: number;
       } | null = null;
 
-      for (const seller of aiClubs) {
+      for (const seller of leagueClubs) {
         if (seller.id === buyer.id) continue;
         const sellerAn = analyses.get(seller.id);
         if (!sellerAn) continue;
         if (sellerAn.squad.length <= MIN_SQUAD_SIZE) continue;
 
-        for (const player of sellerAn.sellCandidates) {
+        const isUserSeller = seller.id === input.userClubId;
+        // Para clubes da IA: só mira `sellCandidates` (jogador em má fase ou
+        // posição superlotada). Para o usuário: TODOS os jogadores são alvo
+        // potencial, já que ele não publica intenção de venda.
+        const candidates = isUserSeller
+          ? sellerAn.squad
+          : sellerAn.sellCandidates;
+
+        for (const player of candidates) {
           if (player.position !== pos) continue;
           if (player.overall <= buyerAn.posAvg[pos]) continue;
 
-          const price = effectivePrice({
+          const base = effectivePrice({
             player,
             sellerRating: seller.rating,
             buyerRating: buyer.rating,
           });
-          if ((cashByClub.get(buyer.id) ?? 0) < price) continue;
+          // Carteirar o usuário custa um pouco mais — jogador não está listado.
+          const userPremium = isUserSeller && !player.listed ? 1.10 : 1.0;
+          const price = Math.round(base * urgency * userPremium);
+          if (buyerCash < price) continue;
 
+          const fitScore = player.overall - buyerAn.posAvg[pos];
           if (
-            !bestOption ||
-            player.overall > bestOption.player.overall ||
-            (player.overall === bestOption.player.overall &&
-              price < bestOption.price)
+            !bestCandidate ||
+            fitScore > bestCandidate.fitScore ||
+            (fitScore === bestCandidate.fitScore &&
+              price < bestCandidate.price)
           ) {
-            bestOption = { sellerId: seller.id, player, price };
+            bestCandidate = { seller, player, price, fitScore };
           }
         }
       }
 
-      if (!bestOption) continue;
-
-      const aiYears = 2 + Math.floor(Math.random() * 3); // 2..4
-      await executeTransfer({
-        saveId: input.saveId,
-        player: bestOption.player,
-        fromClubId: bestOption.sellerId,
-        toClubId: buyer.id,
-        amount: bestOption.price,
-        date: input.date,
-        userClubId: input.userClubId,
-        leagueId: input.league.id,
-        salary: expectedSalary(bestOption.player),
-        contractUntil: contractEndAt(input.date, aiYears),
+      if (!bestCandidate) continue;
+      const list = proposalsByPlayer.get(bestCandidate.player.id) ?? [];
+      list.push({
+        buyerId: buyer.id,
+        buyerRating: buyer.rating,
+        sellerId: bestCandidate.seller.id,
+        sellerRating: bestCandidate.seller.rating,
+        player: bestCandidate.player,
+        position: pos,
+        price: bestCandidate.price,
+        fitScore: bestCandidate.fitScore,
       });
-
-      cashByClub.set(
-        buyer.id,
-        (cashByClub.get(buyer.id) ?? 0) - bestOption.price,
-      );
-      cashByClub.set(
-        bestOption.sellerId,
-        (cashByClub.get(bestOption.sellerId) ?? 0) + bestOption.price,
-      );
-
-      const sList = playersByClub.get(bestOption.sellerId) ?? [];
-      const idx = sList.indexOf(bestOption.player);
-      if (idx >= 0) sList.splice(idx, 1);
-      playersByClub.set(bestOption.sellerId, sList);
-
-      const bList = playersByClub.get(buyer.id) ?? [];
-      bList.push({ ...bestOption.player, clubId: buyer.id });
-      playersByClub.set(buyer.id, bList);
-
-      analyses.set(bestOption.sellerId, rebuildAnalysis(bestOption.sellerId));
-      buyerAn = rebuildAnalysis(buyer.id);
-      analyses.set(buyer.id, buyerAn);
-
-      executed++;
+      proposalsByPlayer.set(bestCandidate.player.id, list);
     }
   }
 
-  return executed;
+  // FASE 2: para cada jogador disputado, vendedor escolhe a melhor proposta.
+  const sellerProfiles = computeSellerProfiles(
+    cashByClub,
+    leagueClubs.map((c) => c.id),
+  );
+  const winners: Proposal[] = [];
+  for (const [, proposals] of proposalsByPlayer) {
+    const sellerId = proposals[0].sellerId;
+    const profile = sellerProfiles.get(sellerId) ?? { cashRatio: 0.5 };
+    winners.push(pickWinningProposal(proposals, profile));
+  }
+
+  // FASE 3: executa AI↔AI imediatamente; AI→usuário vira carta com ação.
+  let executed = 0;
+  let offersToUser = 0;
+  const usedBuyerCash = new Map<string, number>();
+
+  for (const w of winners) {
+    const cashSpent = usedBuyerCash.get(w.buyerId) ?? 0;
+    const buyerCash = (cashByClub.get(w.buyerId) ?? 0) - cashSpent;
+    if (buyerCash < w.price) continue; // outro deal já consumiu o caixa
+
+    if (w.sellerId === input.userClubId) {
+      // Carta para o usuário decidir.
+      const aiYears = 2 + Math.floor(Math.random() * 3);
+      const offer: TransferOffer = {
+        id: crypto.randomUUID(),
+        saveId: input.saveId,
+        date: input.date,
+        expiresAt: input.date + TRANSFER_OFFER_LIFETIME_DAYS * ONE_DAY_MS,
+        playerId: w.player.id,
+        playerName: w.player.name,
+        fromClubId: w.sellerId,
+        toClubId: w.buyerId,
+        amount: w.price,
+        salary: expectedSalary(w.player),
+        durationYears: aiYears,
+      };
+      if (hasTable("transferOffers")) {
+        await db.transferOffers.add(offer);
+        await pushTransferOfferLetter({
+          saveId: input.saveId,
+          date: input.date,
+          offer,
+          buyerName:
+            findClubAnywhere(w.buyerId)?.name ?? w.buyerId,
+        });
+        usedBuyerCash.set(w.buyerId, cashSpent + w.price);
+        offersToUser++;
+      }
+      continue;
+    }
+
+    const aiYears = 2 + Math.floor(Math.random() * 3);
+    await executeTransfer({
+      saveId: input.saveId,
+      player: w.player,
+      fromClubId: w.sellerId,
+      toClubId: w.buyerId,
+      amount: w.price,
+      date: input.date,
+      userClubId: input.userClubId,
+      leagueId: input.league.id,
+      salary: expectedSalary(w.player),
+      contractUntil: contractEndAt(input.date, aiYears),
+    });
+
+    usedBuyerCash.set(w.buyerId, cashSpent + w.price);
+    cashByClub.set(w.buyerId, buyerCash - w.price);
+    cashByClub.set(
+      w.sellerId,
+      (cashByClub.get(w.sellerId) ?? 0) + w.price,
+    );
+
+    const sList = playersByClub.get(w.sellerId) ?? [];
+    const idx = sList.indexOf(w.player);
+    if (idx >= 0) sList.splice(idx, 1);
+    playersByClub.set(w.sellerId, sList);
+
+    const bList = playersByClub.get(w.buyerId) ?? [];
+    bList.push({ ...w.player, clubId: w.buyerId });
+    playersByClub.set(w.buyerId, bList);
+
+    executed++;
+  }
+
+  return { executed, offersToUser };
+}
+
+/**
+ * Aceita uma proposta da IA pelo jogador do usuário. Verifica que o elenco
+ * ainda comporta a saída (>18) e que a IA ainda existe / tem caixa.
+ */
+export async function acceptTransferOffer(offerId: string): Promise<{
+  ok: boolean;
+  reason?: string;
+}> {
+  if (!hasTable("transferOffers")) return { ok: false, reason: "Indisponível" };
+  const offer = await db.transferOffers.get(offerId);
+  if (!offer) return { ok: false, reason: "Oferta não encontrada" };
+  const player = await db.players.get(offer.playerId);
+  if (!player) return { ok: false, reason: "Jogador não está mais no clube" };
+  if (player.clubId !== offer.fromClubId) {
+    await db.transferOffers.delete(offer.id);
+    await resolveNotificationsForOffer(offer.saveId, offer.id);
+    return { ok: false, reason: "Jogador foi negociado" };
+  }
+  const squad = await db.players
+    .where("[saveId+clubId]")
+    .equals([offer.saveId, offer.fromClubId])
+    .toArray();
+  if (squad.length <= MIN_SQUAD_SIZE) {
+    return {
+      ok: false,
+      reason: `Elenco no mínimo (${MIN_SQUAD_SIZE} jogadores)`,
+    };
+  }
+
+  await executeTransfer({
+    saveId: offer.saveId,
+    player,
+    fromClubId: offer.fromClubId,
+    toClubId: offer.toClubId,
+    amount: offer.amount,
+    date: offer.date,
+    userClubId: offer.fromClubId,
+    leagueId: undefined,
+    salary: offer.salary,
+    contractUntil: contractEndAt(offer.date, offer.durationYears),
+  });
+
+  // Limpa outras propostas pelo mesmo jogador.
+  const competing = await db.transferOffers
+    .where({ saveId: offer.saveId })
+    .filter((o) => o.playerId === offer.playerId)
+    .toArray();
+  for (const c of competing) {
+    await db.transferOffers.delete(c.id);
+    await resolveNotificationsForOffer(offer.saveId, c.id);
+  }
+
+  return { ok: true };
+}
+
+export async function declineTransferOffer(offerId: string): Promise<void> {
+  const offer = await db.transferOffers.get(offerId);
+  await db.transferOffers.delete(offerId);
+  if (offer) {
+    await resolveNotificationsForOffer(offer.saveId, offer.id);
+  }
+}
+
+export async function expireOldTransferOffers(input: {
+  saveId: string;
+  currentDate: number;
+}): Promise<number> {
+  if (!hasTable("transferOffers")) return 0;
+  const all = await db.transferOffers
+    .where({ saveId: input.saveId })
+    .toArray();
+  const expired = all.filter((o) => o.expiresAt < input.currentDate);
+  if (expired.length === 0) return 0;
+  await db.transferOffers.bulkDelete(expired.map((o) => o.id));
+  for (const o of expired) {
+    await resolveNotificationsForOffer(input.saveId, o.id);
+  }
+  return expired.length;
 }
 
 export function findInterestedAiBuyer(input: {

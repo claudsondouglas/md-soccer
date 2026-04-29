@@ -24,9 +24,13 @@ export default function SquadHub() {
 
   const club = findClub(team.leagueId, team.clubId);
   const league = findLeague(team.leagueId);
+  const proPlayers = players.filter(
+    (p) => !p.category || p.category === "pro",
+  );
+  const youthCount = players.length - proPlayers.length;
   const avgOvr =
-    players.length > 0
-      ? players.reduce((s, p) => s + p.overall, 0) / players.length
+    proPlayers.length > 0
+      ? proPlayers.reduce((s, p) => s + p.overall, 0) / proPlayers.length
       : 0;
 
   return (
@@ -77,10 +81,32 @@ export default function SquadHub() {
           </div>
           <div className="px-4 pb-4">
             <div className="text-3xl font-extrabold tabular-nums">
-              {players.length}
+              {proPlayers.length}
             </div>
             <div className="text-xs text-white/60 mt-0.5">
-              jogadores · OVR médio {avgOvr.toFixed(1)}
+              profissionais · OVR médio {avgOvr.toFixed(1)}
+            </div>
+          </div>
+        </Link>
+
+        <Link
+          to={`/carreira/${saveId}/base`}
+          className="rounded-xl bg-[#3d1d4a]/80 border border-white/5 hover:bg-[#4a2658] transition overflow-hidden group"
+        >
+          <div className="flex items-center justify-between px-4 pt-3 pb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-white/80 italic">
+              Categorias de base
+            </h2>
+            <span className="text-white/40 group-hover:text-pink-400 group-hover:translate-x-1 transition">
+              →
+            </span>
+          </div>
+          <div className="px-4 pb-4">
+            <div className="text-3xl font-extrabold tabular-nums">
+              {youthCount}
+            </div>
+            <div className="text-xs text-white/60 mt-0.5">
+              jovens em formação (sub-15 / 17 / 20)
             </div>
           </div>
         </Link>
